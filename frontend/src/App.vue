@@ -1,13 +1,34 @@
 <script setup lang="ts">
-import { RouterLink, RouterView } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
+
+import { useUserStore } from '@/stores/user'
+
+const store = useUserStore()
+const router = useRouter()
+const displayName = computed(
+  () => store.currentUser?.full_name || store.currentUser?.username || '',
+)
+
+function logout() {
+  store.logout()
+  void router.push('/login')
+}
+
+onMounted(() => store.loadCurrentUser())
 </script>
 
 <template>
   <div class="app-shell">
     <header class="app-header">
       <span class="brand">InterviewLoop</span>
-      <nav>
+      <nav class="nav">
         <RouterLink to="/">首页</RouterLink>
+        <template v-if="store.isLoggedIn">
+          <span class="username">{{ displayName }}</span>
+          <el-button link type="primary" @click="logout">退出</el-button>
+        </template>
+        <RouterLink v-else to="/login">登录</RouterLink>
       </nav>
     </header>
     <RouterView />
@@ -33,6 +54,17 @@ nav a {
   color: var(--color-text);
   text-decoration: none;
   font-size: 14px;
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.username {
+  font-size: 14px;
+  color: #909399;
 }
 
 nav a.router-link-exact-active {
