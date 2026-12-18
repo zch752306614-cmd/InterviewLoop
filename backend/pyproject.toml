@@ -9,6 +9,12 @@ dependencies = [
     "uvicorn[standard]>=0.34,<1.0",
     "pydantic>=2.10,<3.0",
     "pydantic-settings>=2.7,<3.0",
+    "sqlalchemy[asyncio]>=2.0,<3",
+    "asyncmy>=0.2.9,<1",
+    "alembic>=1.14,<2",
+    "redis>=5,<9",
+    "elasticsearch>=7.17,<8",
+    "openai>=1,<4",
 ]
 
 [dependency-groups]
