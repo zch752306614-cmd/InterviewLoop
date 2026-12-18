@@ -9,12 +9,13 @@ InterviewLoop/
 ├── backend/                  # FastAPI 工程
 │   ├── app/
 │   │   ├── main.py           # 装配入口（create_app 工厂）
-│   │   ├── core/             # 配置、日志等基础设施，不含业务
+│   │   ├── core/             # 配置、日志、认证、基础设施客户端，不含业务
 │   │   │   └── llm/          # LLM 供应商接入与路由（第三阶段）
 │   │   ├── api/v1/           # 路由聚合 router.py + endpoints/
+│   │   │   └── deps.py       # 认证与权限依赖（第四阶段）
 │   │   ├── schemas/          # 请求/响应 DTO（Pydantic）
-│   │   ├── models/           # ORM 实体基类（第三阶段建骨架，第四阶段建表）
-│   │   ├── services/         # 业务逻辑（第四阶段引入）
+│   │   ├── models/           # ORM 实体，统一 il_ 前缀（第四阶段建表）
+│   │   ├── services/         # 业务逻辑、泛型仓储、状态机（第四阶段）
 │   │   └── agent/            # LLM / Agent / RAG 编排（第五阶段引入）
 │   ├── alembic/              # 数据库迁移脚本（第三阶段初始化）
 │   ├── alembic.ini           # Alembic 框架标准配置，不含凭据
@@ -46,6 +47,7 @@ InterviewLoop/
 | 路由级页面 | `XxxView.vue` | `HomeView.vue` |
 | TS 类型/接口 | `PascalCase`，不加 `I` 前缀 | `HealthResponse` |
 | API 路径 | `/api/v1/{资源复数}`，小写连字符 | `/api/v1/interview-sessions` |
+| 数据库表 | 统一 `il_` 前缀（共享业务库隔离，也是 Alembic 过滤依据） | `il_users`、`il_job_positions` |
 | 前端环境变量 | `VITE_` 前缀 | `VITE_API_BASE_URL` |
 | 提交信息 | Conventional Commits + 中文描述（见第 8 节） | `feat(backend): 新增健康检查接口` |
 
@@ -56,6 +58,8 @@ InterviewLoop/
 - **Vue**：Composition API + `<script setup lang="ts">`，组件名多单词，props/emit 显式类型。
 - 敏感信息一律走 `.env`，`.env.example` 提交、`.env` 忽略；`VITE_` 变量会打进浏览器产物，**禁止放密钥**。
 - 新增配置集中到既有文件，不新增零散 rc 文件；唯一例外是 `alembic.ini`（Alembic 框架标准配置，且不含凭据）。
+- 表结构变更必须通过 Alembic 迁移；新实体在 `app/models/__init__.py` 集中注册，否则 autogenerate 不会发现。
+- 业务异常继承 `AppError` 由全局处理器映射状态码，Controller 不散落 try/except；事务边界由 `get_db_session` 与 service 显式提交共同保证。
 
 ## 4. 命令入口
 
@@ -70,6 +74,8 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy app                            # 类型检查
 uv run python -m scripts.check_infrastructure  # 第三阶段资源验收（需 .env）
 uv run alembic current                     # 迁移状态（只读）
+uv run alembic revision --autogenerate -m "create xxx table"
+uv run alembic upgrade head                # 执行迁移（只管理 il_ 前缀表）
 uv run pre-commit run --all-files          # 全量提交前检查
 
 # 前端（在 frontend/ 下）

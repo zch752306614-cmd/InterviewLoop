@@ -21,6 +21,7 @@ InterviewLoop/
 cd backend
 uv sync
 cp .env.example .env
+uv run alembic upgrade head   # 首次启动前建表（共享库中只管理 il_ 前缀表）
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 # 前端（终端 2）
@@ -40,17 +41,18 @@ API 文档：<http://127.0.0.1:8000/api/v1/docs>。
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus、Axios |
 | 后端 | Python 3.12、FastAPI、Pydantic v2、pydantic-settings、Uvicorn、uv |
+| 认证 | JWT（PyJWT）+ bcrypt 密码哈希，FastAPI 依赖注入做角色鉴权 |
 | 基础设施 | MySQL 8.4（SQLAlchemy / Alembic / asyncmy）、Redis、Elasticsearch 7.17、OpenAI 兼容 LLM 接入、bge-m3 Embedding |
-| 规范 | Ruff + mypy + pytest（后端）、ESLint + Prettier + vue-tsc（前端） |
+| 规范 | Ruff + mypy + pytest + Alembic（后端）、ESLint + Prettier + vue-tsc（前端） |
 
-基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架留到第五阶段按需评估。
+基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架留到第五阶段按需评估。第四阶段已落地用户与权限、岗位/题库/模板配置、面试会话状态机与对话历史三组业务模块，AI 提问、追问、评估与 RAG 仍属第五阶段。
 
 ## 开发阶段
 
 1. 项目初始化与仓库准备 ✅
 2. 基础工程搭建 ✅
-3. 基础设施准备 ✅（当前）
-4. 业务功能开发（模块化迭代）
+3. 基础设施准备 ✅
+4. 业务功能开发 ✅（当前，模块化迭代：用户与权限 / 岗位与面试配置 / 面试会话）
 5. AI Agent 能力建设
 
 敏感配置一律通过 `.env` 提供，`.env.example` 提交、`.env` 忽略。

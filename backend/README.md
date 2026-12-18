@@ -35,16 +35,18 @@ uv run ruff format .   # 格式化
 | 路径 | 职责 | Java 类比 |
 | --- | --- | --- |
 | `app/main.py` | 应用装配入口 | `XxxApplication` + `@SpringBootApplication` |
-| `app/core/` | 配置、日志、数据库/Redis/ES 客户端 | `config` 包 + `application.yml` + DataSource |
+| `app/core/` | 配置、日志、认证、数据库/Redis/ES 客户端 | `config` 包 + `application.yml` + DataSource |
 | `app/core/llm/` | LLM 供应商接入与分层路由 | 多数据源路由 + 重试模板 |
 | `app/api/v1/` | 路由与端点 | `@RestController` + `@RequestMapping` |
+| `app/api/deps.py` | 认证与权限依赖注入 | Spring Security 过滤器链 + 参数解析器 |
 | `app/schemas/` | 请求/响应 DTO | DTO + Bean Validation |
-| `app/models/` | ORM 实体基类（业务表在第四阶段） | `@MappedSuperclass` |
+| `app/models/` | ORM 实体（`il_` 前缀业务表） | `@MappedSuperclass` + `@Entity` |
+| `app/services/` | 业务逻辑、泛型仓储、状态机 | `@Service` + `IService` + 状态机 |
 | `alembic/` `alembic.ini` | 数据库迁移 | Flyway |
 | `scripts/` | 手动检查脚本 | 运维脚本 |
-| `tests/` | 单元/集成测试 | `src/test/java` |
+| `tests/` | 单元/集成测试（SQLite 内存库，无需内网资源） | `src/test/java` |
 
-后续阶段将按需加入 `services/`（业务逻辑）、`agent/`（LLM 编排与 RAG）。
+第五阶段将按需加入 `agent/`（LLM 编排与 RAG）。
 
 ## 第三阶段基础设施
 
@@ -60,12 +62,30 @@ uv run ruff format .   # 格式化
 Provider 链按成本分层：`siliconflow-chat`（免费）→ `zhipu-flash` / `zhipu-flash-legacy`（免费）→ `ollama-local`（本地）→ `deepseek`（付费保底）；触发 429/5xx、整体超时、空 content 时自动降级，`prefer_paid=True` 可倒序优先付费档。每次调用记录 provider/model/tier/latency/tokens。
 
 ```bash
-# 38 项配置：真实凭据只放 .env，.env.example 仅留占位
+# 41 项配置：真实凭据只放 .env，.env.example 仅留占位
 cp .env.example .env
 # 第三阶段资源连通性验收（需 .env 与内网可达，不进 CI）
 uv run python -m scripts.check_infrastructure
-# 迁移状态（只读，真实 URL 由 alembic/env.py 从 .env 注入）
+# 迁移：真实 URL 由 alembic/env.py 从 .env 注入
 uv run alembic current
+uv run alembic revision --autogenerate -m "create xxx table"
+uv run alembic upgrade head
 ```
 
-`alembic.ini` 里的 `sqlalchemy.url` 是占位值；密码含 URL 编码字符（如 `%2A`）时不能写进 ini，会被 ConfigParser 当作插值语法。
+`alembic.ini` 里的 `sqlalchemy.url` 是占位值；密码含 URL 编码字符（如 `%2A`）时不能写进 ini，会被 ConfigParser 当作插值语法。中文 Windows 下 Alembic 按系统 locale（GBK）读取 ini，因此 ini 注释保持 ASCII；生成的迁移脚本由 `script.py.mako` 统一为符合 Ruff 规范的模板。
+
+## 第四阶段业务模块
+
+目标库是共享业务库，本项目所有表统一 `il_` 前缀；`alembic/env.py` 的 `include_object` 只跟踪该前缀，避免 autogenerate 误生成删除他人表的脚本。
+
+| 模块 | 接口前缀 | 职责 |
+| --- | --- | --- |
+| 用户与权限 | `/auth`、`/users` | 注册登录（JWT + bcrypt）、当前用户、管理员分页 |
+| 岗位与面试配置 | `/job-positions`、`/interview-questions`、`/interview-templates` | 三组资源 CRUD，泛型仓储复用，删除限管理员 |
+| 面试会话 | `/interview-sessions` | 状态机流转（创建→进行中→暂停/恢复→完成/取消）、对话历史、Redis 状态旁路缓存 |
+
+认证用 `JWT_SECRET_KEY` 签名（随机生成、只写 `.env`）；`get_db_session` 提供请求级事务边界，写操作在 service 内显式提交，避免响应发送后才提交导致的读写竞态。
+
+```bash
+uv run pytest    # 29 项：security / 用户服务 / 配置服务 / 状态机 / 会话服务 / API 守卫
+```
