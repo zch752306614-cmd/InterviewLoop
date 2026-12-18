@@ -41,9 +41,19 @@ def get_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
-    """Yield a session for FastAPI dependency injection."""
+    """Yield a request-scoped session with a commit/rollback boundary.
+
+    Java 类比：一次请求一个事务的 Unit of Work；endpoint 抛异常自动回滚，
+    正常返回统一提交，避免每个 service 方法各自 commit 造成事务碎片化。
+    """
     async with get_session_factory()() as session:
-        yield session
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
+        else:
+            await session.commit()
 
 
 async def ping_database() -> str:

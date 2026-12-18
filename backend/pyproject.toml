@@ -15,12 +15,18 @@ dependencies = [
     "redis>=5,<9",
     "elasticsearch>=7.17,<8",
     "openai>=1,<4",
+    # 第四阶段：认证与密码哈希（类比 Spring Security + JJWT + BCryptPasswordEncoder）
+    "pyjwt>=2.10,<3",
+    "bcrypt>=4.0,<5",
+    "email-validator>=2.2,<3",
 ]
 
 [dependency-groups]
 dev = [
     # Starlette 1.10 的 TestClient 优先使用 httpx2；装 httpx 会触发废弃告警
     "httpx2>=2.18,<3",
+    # 集成测试用内存 SQLite，CI 无需连接内网 MySQL
+    "aiosqlite>=0.20,<1",
     "pytest>=8.3,<10",
     "ruff>=0.9,<1",
     "mypy>=1.13,<2",
@@ -41,11 +47,11 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "UP", "B", "SIM", "ANN", "D", "ASYNC", "S", "RUF"]
-# 中文注释/docstring 必然使用全角标点，豁免 Ruff 的歧义字符检查
-ignore = ["RUF002", "RUF003"]
+# 中文注释/docstring/接口文案必然使用全角标点，豁免 Ruff 的歧义字符检查
+ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN", "S101"]
+"tests/**" = ["D", "ANN", "S101", "S105", "S106"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

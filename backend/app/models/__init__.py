@@ -1,7 +1,7 @@
-"""ORM base for future business entities.
+"""ORM base and central entity registration.
 
-第三阶段仅建立基类骨架，第四阶段才定义具体表结构与迁移。
-Java 类比：等价于 JPA 的 @MappedSuperclass / MyBatis 的公共基类。
+Java 类比：等价于 JPA 的 @MappedSuperclass。集中导入实体，保证
+Alembic autogenerate 能通过 Base.metadata 发现全部业务表。
 """
 
 from sqlalchemy.orm import DeclarativeBase
@@ -9,3 +9,7 @@ from sqlalchemy.orm import DeclarativeBase
 
 class Base(DeclarativeBase):
     """Declarative base shared by all ORM models."""
+
+
+# 未导入的实体不会出现在 Base.metadata 中，也就不会进入迁移脚本
+from app.models import user  # noqa: E402, F401

@@ -19,16 +19,35 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# 不通过 set_main_option 注入：ConfigParser 会把密码中的 %2A 当成插值语法报错
+# 目标库是共享业务库（已有 90+ 张其他系统表）：autogenerate 默认会为
+# 「库里有但 metadata 里没有」的表生成 drop_table，必须显式过滤，只管理本项目前缀。
+TABLE_PREFIX = "il_"
 target_metadata = Base.metadata
+
+
+def include_object(
+    object: object,
+    name: str | None,
+    type_: str,
+    reflected: bool,
+    compare_to: object | None,
+) -> bool:
+    """Only track tables belonging to this project in the shared schema."""
+    if type_ == "table":
+        return bool(name and name.startswith(TABLE_PREFIX))
+    return True
+
+
+def configure_context(**kwargs: object) -> None:
+    """Apply the shared-schema filter to both online and offline contexts."""
+    context.configure(target_metadata=target_metadata, include_object=include_object, **kwargs)
 
 
 def run_migrations_offline() -> None:
     """Emit migration SQL without a live DBAPI connection."""
     url = database_url()
-    context.configure(
+    configure_context(
         url=url,
-        target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -39,7 +58,7 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Run migrations synchronously on an async engine's connection."""
-    context.configure(connection=connection, target_metadata=target_metadata)
+    configure_context(connection=connection)
 
     with context.begin_transaction():
         context.run_migrations()

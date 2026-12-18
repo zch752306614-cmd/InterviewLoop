@@ -34,6 +34,11 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
 
+    # ---------- 认证 ----------
+    jwt_secret_key: SecretStr = SecretStr("")
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 120
+
     # ---------- LLM 供应商（OpenAI 兼容协议） ----------
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_base_url: str = "https://api.deepseek.com/v1"
