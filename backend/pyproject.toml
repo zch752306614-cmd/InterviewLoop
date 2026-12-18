@@ -9,11 +9,12 @@ dependencies = [
     "uvicorn[standard]>=0.34,<1.0",
     "pydantic>=2.10,<3.0",
     "pydantic-settings>=2.7,<3.0",
-    "httpx>=0.28,<1.0",
 ]
 
 [dependency-groups]
 dev = [
+    # Starlette 1.10 的 TestClient 优先使用 httpx2；装 httpx 会触发废弃告警
+    "httpx2>=2.18,<3",
     "pytest>=8.3,<10",
     "ruff>=0.9,<1",
     "mypy>=1.13,<2",
