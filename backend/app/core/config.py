@@ -1,10 +1,12 @@
 """Centralized settings, analogous to Spring @ConfigurationProperties.
 
 pydantic-settings 会按优先级读取：环境变量 > .env 文件 > 字段默认值。
+敏感字段统一使用 SecretStr，避免 repr / 日志意外泄露凭据。
 """
 
 from functools import lru_cache
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +22,7 @@ class Settings(BaseSettings):
 
     # 字段按 PEP 8 用 snake_case；case_sensitive=False 下 pydantic-settings
     # 自动把环境变量 APP_NAME 映射到 app_name，故 .env 仍保持大写。
+    # ---------- 应用基础 ----------
     app_name: str = "InterviewLoop"
     app_version: str = "0.1.0"
     env: str = "development"
@@ -30,6 +33,48 @@ class Settings(BaseSettings):
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     ]
+
+    # ---------- LLM 供应商（OpenAI 兼容协议） ----------
+    deepseek_api_key: SecretStr = SecretStr("")
+    deepseek_base_url: str = "https://api.deepseek.com/v1"
+    deepseek_model: str = "deepseek-chat"
+
+    zhipu_api_key: SecretStr = SecretStr("")
+    zhipu_base_url: str = "https://open.bigmodel.cn/api/paas/v4/"
+    zhipu_free_model: str = "GLM-4.7-Flash"
+    zhipu_free_model_legacy: str = "GLM-4-Flash"
+    zhipu_disable_thinking: bool = True
+
+    siliconflow_api_key: SecretStr = SecretStr("")
+    siliconflow_base_url: str = "https://api.siliconflow.cn/v1"
+    siliconflow_chat_model: str = "THUDM/GLM-4-9B-0414"
+    siliconflow_embed_model: str = "BAAI/bge-m3"
+    siliconflow_rerank_model: str = "BAAI/bge-reranker-v2-m3"
+
+    ollama_base_url: str = "http://127.0.0.1:11434/v1"
+    ollama_llm_model: str = "qwen3:8b"
+    ollama_embed_model: str = "nomic-embed-text"
+
+    embedding_provider: str = "siliconflow"
+
+    # ---------- 基础设施 ----------
+    redis_host: str = ""
+    redis_port: int = 6379
+    redis_db: int = 20
+    redis_password: SecretStr = SecretStr("")
+
+    mysql_host: str = ""
+    mysql_port: int = 3306
+    mysql_db: str = ""
+    mysql_user: str = ""
+    mysql_password: SecretStr = SecretStr("")
+
+    elasticsearch_uris: str = ""
+    elasticsearch_username: str = ""
+    elasticsearch_password: SecretStr = SecretStr("")
+
+    mongodb_uri: SecretStr = SecretStr("")
+    mongodb_bucket_name: str = ""
 
 
 @lru_cache
