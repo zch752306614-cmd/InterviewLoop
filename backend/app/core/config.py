@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 120
 
+    # ---------- 管理员初始化 ----------
+    # 仅供 scripts/seed_admin.py 使用；注册接口永远不接受 admin 角色
+    seed_admin_username: str = ""
+    seed_admin_email: str = ""
+    seed_admin_password: SecretStr = SecretStr("")
+
     # ---------- LLM 供应商（OpenAI 兼容协议） ----------
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_base_url: str = "https://api.deepseek.com/v1"

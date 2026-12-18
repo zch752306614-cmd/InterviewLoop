@@ -73,6 +73,7 @@ uv run pytest                              # 测试
 uv run ruff check . && uv run ruff format --check .
 uv run mypy app                            # 类型检查
 uv run python -m scripts.check_infrastructure  # 第三阶段资源验收（需 .env）
+uv run python -m scripts.seed_admin            # 首次初始化管理员（幂等，需 .env）
 uv run alembic current                     # 迁移状态（只读）
 uv run alembic revision --autogenerate -m "create xxx table"
 uv run alembic upgrade head                # 执行迁移（只管理 il_ 前缀表）

@@ -51,7 +51,7 @@ select = ["E", "F", "I", "N", "UP", "B", "SIM", "ANN", "D", "ASYNC", "S", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D", "ANN", "S101", "S105", "S106"]
+"tests/**" = ["D", "ANN", "S101", "S105", "S106", "S107"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"

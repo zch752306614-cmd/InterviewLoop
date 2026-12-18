@@ -62,7 +62,7 @@ uv run ruff format .   # 格式化
 Provider 链按成本分层：`siliconflow-chat`（免费）→ `zhipu-flash` / `zhipu-flash-legacy`（免费）→ `ollama-local`（本地）→ `deepseek`（付费保底）；触发 429/5xx、整体超时、空 content 时自动降级，`prefer_paid=True` 可倒序优先付费档。每次调用记录 provider/model/tier/latency/tokens。
 
 ```bash
-# 41 项配置：真实凭据只放 .env，.env.example 仅留占位
+# 44 项配置：真实凭据只放 .env，.env.example 仅留占位
 cp .env.example .env
 # 第三阶段资源连通性验收（需 .env 与内网可达，不进 CI）
 uv run python -m scripts.check_infrastructure
@@ -86,6 +86,9 @@ uv run alembic upgrade head
 
 认证用 `JWT_SECRET_KEY` 签名（随机生成、只写 `.env`）；`get_db_session` 提供请求级事务边界，写操作在 service 内显式提交，避免响应发送后才提交导致的读写竞态。
 
+注册接口只接受 `candidate` / `interviewer`，管理员账号由幂等脚本从 `.env` 的 `SEED_ADMIN_*` 初始化，密码不回显、不入库明文、不提交到 Git；重复执行不会产生重复账号，配置变更时会同步角色、状态与密码哈希。
+
 ```bash
-uv run pytest    # 29 项：security / 用户服务 / 配置服务 / 状态机 / 会话服务 / API 守卫
+uv run python -m scripts.seed_admin   # 首次初始化管理员（需 .env，不进 CI）
+uv run pytest                         # 33 项：security / 用户服务 / 配置服务 / 管理员初始化 / 状态机 / 会话服务 / API 守卫
 ```
