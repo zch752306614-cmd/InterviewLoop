@@ -10,11 +10,15 @@ InterviewLoop/
 │   ├── app/
 │   │   ├── main.py           # 装配入口（create_app 工厂）
 │   │   ├── core/             # 配置、日志等基础设施，不含业务
+│   │   │   └── llm/          # LLM 供应商接入与路由（第三阶段）
 │   │   ├── api/v1/           # 路由聚合 router.py + endpoints/
 │   │   ├── schemas/          # 请求/响应 DTO（Pydantic）
-│   │   ├── models/           # ORM 实体（第三阶段引入）
+│   │   ├── models/           # ORM 实体基类（第三阶段建骨架，第四阶段建表）
 │   │   ├── services/         # 业务逻辑（第四阶段引入）
-│   │   └── agent/            # LLM / Agent / RAG（第五阶段引入）
+│   │   └── agent/            # LLM / Agent / RAG 编排（第五阶段引入）
+│   ├── alembic/              # 数据库迁移脚本（第三阶段初始化）
+│   ├── alembic.ini           # Alembic 框架标准配置，不含凭据
+│   ├── scripts/              # 手动运维/检查脚本，用 python -m 运行
 │   ├── tests/                # 测试，共享 fixtures 放 conftest.py
 │   └── pyproject.toml        # 依赖 + 所有工具配置，不新增散落配置文件
 └── frontend/                 # Vue 3 工程（create-vue 脚手架结构）
@@ -51,7 +55,7 @@ InterviewLoop/
 - **TypeScript**：`vue-tsc --build` 零错误；不用 `any`，不用 `@ts-ignore`。
 - **Vue**：Composition API + `<script setup lang="ts">`，组件名多单词，props/emit 显式类型。
 - 敏感信息一律走 `.env`，`.env.example` 提交、`.env` 忽略；`VITE_` 变量会打进浏览器产物，**禁止放密钥**。
-- 新增配置集中到既有文件，不新增零散 rc 文件。
+- 新增配置集中到既有文件，不新增零散 rc 文件；唯一例外是 `alembic.ini`（Alembic 框架标准配置，且不含凭据）。
 
 ## 4. 命令入口
 
@@ -64,6 +68,8 @@ uv run uvicorn app.main:app --reload --port 8000
 uv run pytest                              # 测试
 uv run ruff check . && uv run ruff format --check .
 uv run mypy app                            # 类型检查
+uv run python -m scripts.check_infrastructure  # 第三阶段资源验收（需 .env）
+uv run alembic current                     # 迁移状态（只读）
 uv run pre-commit run --all-files          # 全量提交前检查
 
 # 前端（在 frontend/ 下）

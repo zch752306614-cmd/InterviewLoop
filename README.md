@@ -40,15 +40,16 @@ API 文档：<http://127.0.0.1:8000/api/v1/docs>。
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus、Axios |
 | 后端 | Python 3.12、FastAPI、Pydantic v2、pydantic-settings、Uvicorn、uv |
-| 规范 | Ruff + pytest（后端）、ESLint + Prettier + vue-tsc（前端） |
+| 基础设施 | MySQL 8.4（SQLAlchemy / Alembic / asyncmy）、Redis、Elasticsearch 7.17、OpenAI 兼容 LLM 接入、bge-m3 Embedding |
+| 规范 | Ruff + mypy + pytest（后端）、ESLint + Prettier + vue-tsc（前端） |
 
-基础设施（PostgreSQL、Redis、LLM API、Embedding、向量库）与 Agent 框架按阶段逐步引入，不提前堆砌。
+基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架留到第五阶段按需评估。
 
 ## 开发阶段
 
 1. 项目初始化与仓库准备 ✅
-2. 基础工程搭建 ✅（当前）
-3. 基础设施准备
+2. 基础工程搭建 ✅
+3. 基础设施准备 ✅（当前）
 4. 业务功能开发（模块化迭代）
 5. AI Agent 能力建设
 
