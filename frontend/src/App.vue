@@ -24,6 +24,7 @@ onMounted(() => store.loadCurrentUser())
       <span class="brand">InterviewLoop</span>
       <nav class="nav">
         <RouterLink to="/">首页</RouterLink>
+        <RouterLink to="/config">配置</RouterLink>
         <template v-if="store.isLoggedIn">
           <span class="username">{{ displayName }}</span>
           <el-button link type="primary" @click="logout">退出</el-button>

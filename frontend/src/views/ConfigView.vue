@@ -1,0 +1,330 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+
+import {
+  positionApi,
+  questionApi,
+  templateApi,
+  type Difficulty,
+  type InterviewQuestion,
+  type InterviewTemplate,
+  type JobPosition,
+} from '@/api/config'
+
+type TabKey = 'positions' | 'questions' | 'templates'
+
+const activeTab = ref<TabKey>('positions')
+const positions = ref<JobPosition[]>([])
+const questions = ref<InterviewQuestion[]>([])
+const templates = ref<InterviewTemplate[]>([])
+const page = ref(1)
+const pageSize = 20
+const total = ref(0)
+const loading = ref(false)
+const dialogVisible = ref(false)
+const editingId = ref<number | null>(null)
+
+interface ConfigForm {
+  code: string
+  name: string
+  description: string
+  techStack: string
+  category: string
+  questionText: string
+  referenceAnswer: string
+  tags: string
+  jobId: string
+  difficulty: Difficulty
+  questionCount: number
+  durationMinutes: number
+}
+
+const emptyForm = (): ConfigForm => ({
+  code: '',
+  name: '',
+  description: '',
+  techStack: '',
+  category: 'general',
+  questionText: '',
+  referenceAnswer: '',
+  tags: '',
+  jobId: '',
+  difficulty: 'medium',
+  questionCount: 10,
+  durationMinutes: 45,
+})
+
+const form = reactive<ConfigForm>(emptyForm())
+
+function optionalJobId(): number | null {
+  return form.jobId.trim() ? Number(form.jobId) : null
+}
+
+function splitList(value: string): string[] {
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+}
+
+async function load() {
+  loading.value = true
+  try {
+    if (activeTab.value === 'positions') {
+      const result = await positionApi.list(page.value, pageSize)
+      positions.value = result.items
+      total.value = result.total
+    } else if (activeTab.value === 'questions') {
+      const result = await questionApi.list(page.value, pageSize)
+      questions.value = result.items
+      total.value = result.total
+    } else {
+      const result = await templateApi.list(page.value, pageSize)
+      templates.value = result.items
+      total.value = result.total
+    }
+  } finally {
+    loading.value = false
+  }
+}
+
+function resetForm() {
+  Object.assign(form, emptyForm())
+}
+
+function openCreate() {
+  editingId.value = null
+  resetForm()
+  dialogVisible.value = true
+}
+
+function openEdit(row: JobPosition | InterviewQuestion | InterviewTemplate) {
+  resetForm()
+  editingId.value = row.id
+  form.difficulty = row.difficulty
+  if (activeTab.value === 'positions') {
+    const item = row as JobPosition
+    form.code = item.code
+    form.name = item.name
+    form.description = item.description
+    form.techStack = item.tech_stack.join(',')
+  } else if (activeTab.value === 'questions') {
+    const item = row as InterviewQuestion
+    form.category = item.category
+    form.questionText = item.question_text
+    form.referenceAnswer = item.reference_answer
+    form.tags = item.tags.join(',')
+    form.jobId = item.job_id === null ? '' : String(item.job_id)
+  } else {
+    const item = row as InterviewTemplate
+    form.name = item.name
+    form.jobId = item.job_id === null ? '' : String(item.job_id)
+    form.questionCount = item.question_count
+    form.durationMinutes = item.duration_minutes
+  }
+  dialogVisible.value = true
+}
+
+async function submit() {
+  try {
+    if (activeTab.value === 'positions') {
+      const payload = {
+        name: form.name,
+        description: form.description,
+        tech_stack: splitList(form.techStack),
+        difficulty: form.difficulty,
+        ...(editingId.value === null ? { code: form.code } : {}),
+      }
+      if (editingId.value === null) await positionApi.create(payload)
+      else await positionApi.update(editingId.value, payload)
+    } else if (activeTab.value === 'questions') {
+      const payload = {
+        question_text: form.questionText,
+        category: form.category,
+        reference_answer: form.referenceAnswer,
+        tags: splitList(form.tags),
+        difficulty: form.difficulty,
+        job_id: optionalJobId(),
+      }
+      if (editingId.value === null) await questionApi.create(payload)
+      else await questionApi.update(editingId.value, payload)
+    } else {
+      const payload = {
+        name: form.name,
+        job_id: optionalJobId(),
+        difficulty: form.difficulty,
+        question_count: form.questionCount,
+        duration_minutes: form.durationMinutes,
+      }
+      if (editingId.value === null) await templateApi.create(payload)
+      else await templateApi.update(editingId.value, payload)
+    }
+    ElMessage.success('保存成功')
+    dialogVisible.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '保存失败')
+  }
+}
+
+async function remove(id: number) {
+  try {
+    await ElMessageBox.confirm('确认删除该记录？', '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    if (activeTab.value === 'positions') await positionApi.remove(id)
+    else if (activeTab.value === 'questions') await questionApi.remove(id)
+    else await templateApi.remove(id)
+    ElMessage.success('删除成功')
+    await load()
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '删除失败')
+  }
+}
+
+watch(activeTab, () => {
+  page.value = 1
+  void load()
+})
+onMounted(load)
+</script>
+
+<template>
+  <main class="page">
+    <el-card shadow="never">
+      <template #header>
+        <div class="header">
+          <span>岗位与面试配置</span>
+          <el-button type="primary" size="small" @click="openCreate">新增</el-button>
+        </div>
+      </template>
+
+      <el-tabs v-model="activeTab">
+        <el-tab-pane label="岗位" name="positions">
+          <el-table v-loading="loading" :data="positions" border>
+            <el-table-column prop="code" label="编码" width="140" />
+            <el-table-column prop="name" label="名称" />
+            <el-table-column prop="difficulty" label="难度" width="100" />
+            <el-table-column prop="status" label="状态" width="100" />
+            <el-table-column label="技术栈">
+              <template #default="{ row }">{{ row.tech_stack.join('、') }}</template>
+            </el-table-column>
+            <el-table-column label="操作" width="150">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openEdit(row as JobPosition)">编辑</el-button>
+                <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane label="题库" name="questions">
+          <el-table v-loading="loading" :data="questions" border>
+            <el-table-column prop="category" label="分类" width="120" />
+            <el-table-column prop="question_text" label="题目" show-overflow-tooltip />
+            <el-table-column prop="difficulty" label="难度" width="100" />
+            <el-table-column prop="job_id" label="岗位 ID" width="100" />
+            <el-table-column label="操作" width="150">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openEdit(row as InterviewQuestion)">编辑</el-button>
+                <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
+        <el-tab-pane label="面试模板" name="templates">
+          <el-table v-loading="loading" :data="templates" border>
+            <el-table-column prop="name" label="名称" />
+            <el-table-column prop="difficulty" label="难度" width="100" />
+            <el-table-column prop="question_count" label="题量" width="100" />
+            <el-table-column prop="duration_minutes" label="时长(分钟)" width="120" />
+            <el-table-column label="操作" width="150">
+              <template #default="{ row }">
+                <el-button link type="primary" @click="openEdit(row as InterviewTemplate)">编辑</el-button>
+                <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+      </el-tabs>
+
+      <el-pagination
+        v-model:current-page="page"
+        class="pager"
+        layout="prev, pager, next, total"
+        :page-size="pageSize"
+        :total="total"
+        @current-change="load"
+      />
+    </el-card>
+
+    <el-dialog v-model="dialogVisible" :title="editingId === null ? '新增' : '编辑'" width="520px">
+      <el-form :model="form" label-width="100px">
+        <template v-if="activeTab === 'positions'">
+          <el-form-item label="编码" required>
+            <el-input v-model="form.code" :disabled="editingId !== null" />
+          </el-form-item>
+          <el-form-item label="名称" required><el-input v-model="form.name" /></el-form-item>
+          <el-form-item label="描述"><el-input v-model="form.description" type="textarea" /></el-form-item>
+          <el-form-item label="技术栈"><el-input v-model="form.techStack" placeholder="逗号分隔" /></el-form-item>
+        </template>
+        <template v-else-if="activeTab === 'questions'">
+          <el-form-item label="题目" required>
+            <el-input v-model="form.questionText" type="textarea" />
+          </el-form-item>
+          <el-form-item label="分类"><el-input v-model="form.category" /></el-form-item>
+          <el-form-item label="参考答案">
+            <el-input v-model="form.referenceAnswer" type="textarea" />
+          </el-form-item>
+          <el-form-item label="标签"><el-input v-model="form.tags" placeholder="逗号分隔" /></el-form-item>
+          <el-form-item label="岗位 ID"><el-input v-model="form.jobId" /></el-form-item>
+        </template>
+        <template v-else>
+          <el-form-item label="名称" required><el-input v-model="form.name" /></el-form-item>
+          <el-form-item label="岗位 ID"><el-input v-model="form.jobId" /></el-form-item>
+          <el-form-item label="题量">
+            <el-input-number v-model="form.questionCount" :min="1" :max="100" />
+          </el-form-item>
+          <el-form-item label="时长(分钟)">
+            <el-input-number v-model="form.durationMinutes" :min="5" :max="240" />
+          </el-form-item>
+        </template>
+        <el-form-item label="难度">
+          <el-select v-model="form.difficulty">
+            <el-option label="简单" value="easy" />
+            <el-option label="中等" value="medium" />
+            <el-option label="困难" value="hard" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submit">保存</el-button>
+      </template>
+    </el-dialog>
+  </main>
+</template>
+
+<style scoped>
+.page {
+  max-width: 1080px;
+  margin: 32px auto;
+  padding: 0 24px;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.pager {
+  margin-top: 16px;
+  justify-content: flex-end;
+}
+</style>
