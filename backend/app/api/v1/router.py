@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     auth,
     health,
     interview_questions,
+    interview_sessions,
     interview_templates,
     job_positions,
     users,
@@ -18,3 +19,4 @@ api_router.include_router(users.router, tags=["users"])
 api_router.include_router(job_positions.router, tags=["job-positions"])
 api_router.include_router(interview_questions.router, tags=["interview-questions"])
 api_router.include_router(interview_templates.router, tags=["interview-templates"])
+api_router.include_router(interview_sessions.router, tags=["interview-sessions"])

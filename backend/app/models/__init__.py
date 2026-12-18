@@ -13,7 +13,9 @@ class Base(DeclarativeBase):
 
 # 未导入的实体不会出现在 Base.metadata 中，也就不会进入迁移脚本
 from app.models import (  # noqa: E402, F401
+    interview_message,
     interview_question,
+    interview_session,
     interview_template,
     job_position,
     user,
