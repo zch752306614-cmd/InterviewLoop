@@ -1,0 +1,42 @@
+# ---------- OS / IDE ----------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ---------- WorkBuddy 本地工作空间（记忆/日志，不入库） ----------
+.workbuddy/
+
+# ---------- 敏感配置（绝不提交） ----------
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.development
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# ---------- Node / Vite ----------
+node_modules/
+.vite/
+dist/
+dist-ssr/
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+
+# ---------- 通用产物 ----------
+*.log
+coverage/

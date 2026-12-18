@@ -1,1 +1,57 @@
 # InterviewLoop
+
+基于 LLM 与 Agent 技术的 AI 面试系统：AI 模拟真实面试官，与候选人进行多轮、动态、有针对性的面试交流。
+
+前后端分离，**同一个 Git 仓库**下两个独立工程。
+
+## 目录结构
+
+```
+InterviewLoop/
+├── frontend/          # Vue 3 + TypeScript + Vite 前端工程
+└── backend/           # FastAPI + Python 3.12 后端工程
+```
+
+## 快速启动
+
+```bash
+# 后端（终端 1）
+cd backend
+uv sync
+cp .env.example .env
+uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+
+# 前端（终端 2）
+cd frontend
+npm install
+npm run dev
+```
+
+打开 <http://localhost:5173>，页面会显示后端 `/api/v1/health` 的连通状态。
+API 文档：<http://127.0.0.1:8000/api/v1/docs>。
+
+前端开发请求走 Vite 代理 `/api` → `127.0.0.1:8000`，因此本地无需处理跨域；后端仍保留 CORS 白名单以备独立部署。
+
+## 技术栈
+
+| 层 | 选型 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Vite、Pinia、Vue Router、Element Plus、Axios |
+| 后端 | Python 3.12、FastAPI、Pydantic v2、pydantic-settings、Uvicorn、uv |
+| 规范 | Ruff + pytest（后端）、ESLint + Prettier + vue-tsc（前端） |
+
+基础设施（PostgreSQL、Redis、LLM API、Embedding、向量库）与 Agent 框架按阶段逐步引入，不提前堆砌。
+
+## 开发阶段
+
+1. 项目初始化与仓库准备 ✅
+2. 基础工程搭建 ✅（当前）
+3. 基础设施准备
+4. 业务功能开发（模块化迭代）
+5. AI Agent 能力建设
+
+敏感配置一律通过 `.env` 提供，`.env.example` 提交、`.env` 忽略。
+
+**编码与工程约定见 [CONTRIBUTING.md](CONTRIBUTING.md)**（目录分层、命名规范、命令入口、提交流程）。
+
+仓库内 [`skills/`](skills/README.md) 收录 5 个规范 skill 的权威副本，纳入 Git 管理，便于切换 AI 编程工具时复用。
