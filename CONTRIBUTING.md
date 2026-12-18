@@ -1,0 +1,98 @@
+# 开发约定 / Contributing
+
+本仓库为前后端同仓、双独立工程。**此文件是项目结构与编码约定的唯一权威来源**；工具链配置分别落在 `backend/pyproject.toml`、`frontend/eslint.config.ts`、`.pre-commit-config.yaml`、`.github/workflows/ci.yml`。
+
+## 1. 目录与分层
+
+```
+InterviewLoop/
+├── backend/                  # FastAPI 工程
+│   ├── app/
+│   │   ├── main.py           # 装配入口（create_app 工厂）
+│   │   ├── core/             # 配置、日志等基础设施，不含业务
+│   │   ├── api/v1/           # 路由聚合 router.py + endpoints/
+│   │   ├── schemas/          # 请求/响应 DTO（Pydantic）
+│   │   ├── models/           # ORM 实体（第三阶段引入）
+│   │   ├── services/         # 业务逻辑（第四阶段引入）
+│   │   └── agent/            # LLM / Agent / RAG（第五阶段引入）
+│   ├── tests/                # 测试，共享 fixtures 放 conftest.py
+│   └── pyproject.toml        # 依赖 + 所有工具配置，不新增散落配置文件
+└── frontend/                 # Vue 3 工程（create-vue 脚手架结构）
+    └── src/
+        ├── api/              # Axios 实例 + 接口定义
+        ├── router/           # 路由表
+        ├── stores/           # Pinia
+        ├── views/            # 路由级页面
+        ├── components/       # 可复用组件
+        ├── types/            # 类型声明（含自动生成的 *.d.ts）
+        └── assets/           # 全局样式与静态资源
+```
+
+依赖方向单向：`api → services → models/agent`，**禁止反向依赖**；跨层数据用 `schemas` DTO 传递，不直接传 ORM 实体到 Controller 层。
+
+## 2. 命名规范
+
+| 对象 | 规范 | 示例 |
+| --- | --- | --- |
+| Python 模块/包/函数/变量 | `snake_case` | `health_check`、`api_v1_prefix` |
+| Python 类 | `PascalCase` | `HealthResponse`、`Settings` |
+| Python 常量 | `UPPER_SNAKE_CASE` | `API_V1_PREFIX` |
+| 配置字段 | `snake_case`，环境变量自动映射大写 | `app_name` ← `APP_NAME` |
+| Vue 组件文件 | `PascalCase.vue`，**多单词** | `InterviewPanel.vue` |
+| 路由级页面 | `XxxView.vue` | `HomeView.vue` |
+| TS 类型/接口 | `PascalCase`，不加 `I` 前缀 | `HealthResponse` |
+| API 路径 | `/api/v1/{资源复数}`，小写连字符 | `/api/v1/interview-sessions` |
+| 前端环境变量 | `VITE_` 前缀 | `VITE_API_BASE_URL` |
+| 提交信息 | Conventional Commits | `feat(backend): add health endpoint` |
+
+## 3. 代码质量要求
+
+- **Python**：所有公开函数必须有类型注解与 docstring（PEP 8 / PEP 257），由 Ruff `ANN`/`D` + mypy `strict` 强制。
+- **TypeScript**：`vue-tsc --build` 零错误；不用 `any`，不用 `@ts-ignore`。
+- **Vue**：Composition API + `<script setup lang="ts">`，组件名多单词，props/emit 显式类型。
+- 敏感信息一律走 `.env`，`.env.example` 提交、`.env` 忽略；`VITE_` 变量会打进浏览器产物，**禁止放密钥**。
+- 新增配置集中到既有文件，不新增零散 rc 文件。
+
+## 4. 命令入口
+
+```bash
+# 后端（在 backend/ 下）
+uv sync                                    # 按 uv.lock 复现环境
+uv run uvicorn app.main:app --reload --port 8000
+uv run pytest                              # 测试
+uv run ruff check . && uv run ruff format --check .
+uv run mypy app                            # 类型检查
+uv run pre-commit run --all-files          # 全量提交前检查
+
+# 前端（在 frontend/ 下）
+npm ci
+npm run dev                                # http://127.0.0.1:5173
+npm run lint && npm run type-check && npm run build
+```
+
+开发期前端 `/api` 由 Vite 代理到 `127.0.0.1:8000`；后端保留 CORS 白名单供独立部署。
+
+## 5. 提交流程
+
+1. `pre-commit install`（首次）后，提交自动执行 Ruff / mypy / pytest / ESLint / vue-tsc。
+2. CI 在 `main` 的 push 与 PR 上跑同一套命令，外加前端构建。
+3. hook 或 CI 失败先修代码，不要用 `--no-verify` 跳过。
+
+## 6. Skills 复用（跨 AI 编程工具）
+
+仓库根 `skills/` 是 5 个规范 skill 的**权威副本**，纳入 Git 管理，切换 AI 编程工具时可直接复用，详细说明见 [`skills/README.md`](skills/README.md)。WorkBuddy 用户级目录 `~/.workbuddy/skills/` 中的同名 skill 是该副本的安装态，两者内容保持一致；更新时先改仓库副本再同步。
+
+## 7. 自动提交规则
+
+提交分两类触发，**只 commit，不 push**（推送须明确指令）：
+
+| 触发 | 时机 | 执行方 |
+| --- | --- | --- |
+| **节点提交** | 每个开发阶段、功能模块完成并通过全套校验后 | 当前 AI 会话主动提交，按改动内容拆分有意义的 commit |
+| **周期兜底** | 每日 18:00 | WorkBuddy 定时任务自动检查工作区并规范提交 |
+
+共同约束：遵循 Conventional Commits；正常走 pre-commit hooks，禁止 `--no-verify`；不改历史（`--amend` / `reset --hard`）；无改动则不动。提交信息 body 可标注当前阶段。
+
+## 8. 阶段纪律
+
+一次只推进一个阶段，未经确认不进入下一阶段；汇报区分**已实施 / 待确认 / 仅记录**三态。基础设施（数据库、Redis、LLM API、向量库）按阶段逐步引入，不提前堆砌。
