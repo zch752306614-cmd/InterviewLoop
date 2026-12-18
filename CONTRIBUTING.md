@@ -43,7 +43,7 @@ InterviewLoop/
 | TS 类型/接口 | `PascalCase`，不加 `I` 前缀 | `HealthResponse` |
 | API 路径 | `/api/v1/{资源复数}`，小写连字符 | `/api/v1/interview-sessions` |
 | 前端环境变量 | `VITE_` 前缀 | `VITE_API_BASE_URL` |
-| 提交信息 | Conventional Commits | `feat(backend): add health endpoint` |
+| 提交信息 | Conventional Commits + 中文描述（见第 8 节） | `feat(backend): 新增健康检查接口` |
 
 ## 3. 代码质量要求
 
@@ -95,6 +95,29 @@ npm run lint && npm run type-check && npm run build
 
 约束：**只 commit，不 push**（推送须明确指令）；遵循 Conventional Commits；正常走 pre-commit hooks，禁止 `--no-verify`；不改历史（`--amend` / `reset --hard`）；无改动则不动。提交信息 body 标注当前阶段，提交后汇报 hash、信息、改动文件数与 hooks 结果。
 
-## 8. 阶段纪律
+## 8. 提交信息语言
+
+**默认中文，仅专有名称保留英文**；subject 与 body 同样适用。Conventional Commits 的 `type` 与 `scope` 属于规范关键字，固定用英文。
+
+格式：`<type>(<scope>): <中文描述>`；body 用中文补充原因与阶段，subject 不加句号、不写空泛的「更新代码」。
+
+| 保留英文的情形 | 示例 |
+| --- | --- |
+| Conventional Commits 的 type | `feat` `fix` `chore` `docs` `refactor` `test` `ci` |
+| scope（模块名） | `backend` `frontend` `skills` `agent` |
+| 技术/框架/工具名 | `FastAPI` `Vue 3` `Vite` `Ruff` `mypy` `pytest` `Element Plus` `Pinia` `LangGraph` `RAG` `GitHub Actions` |
+| 命令、路径、配置项、skill 名 | `uv sync`、`pyproject.toml`、`api_v1_prefix`、`ai-coding-engineering` |
+
+正例：
+
+- `feat(backend): 新增健康检查接口`
+- `chore: 引入 pre-commit 与 GitHub Actions CI`
+- `fix(frontend): 修复 Vite 代理超时未提示的问题`
+
+反例：`feat(backend): add health endpoint`、`chore: update configs`。
+
+本节优先于 `skills/` 内通用工程规范的语言约定；冲突时以本节为准。
+
+## 9. 阶段纪律
 
 一次只推进一个阶段，未经确认不进入下一阶段；汇报区分**已实施 / 待确认 / 仅记录**三态。基础设施（数据库、Redis、LLM API、向量库）按阶段逐步引入，不提前堆砌。
