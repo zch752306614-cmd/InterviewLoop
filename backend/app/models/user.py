@@ -6,12 +6,11 @@
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Integer, String, func
+from sqlalchemy import DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models import Base
-
-PKType = BigInteger().with_variant(Integer, "sqlite")
+from app.models.types import PKType
 
 
 class User(Base):
