@@ -2,6 +2,25 @@
 
 Vue 3 + TypeScript + Vite 前端工程（官方 `create-vue` 脚手架生成）。
 
+## 环境要求
+
+| 项 | 要求 | 依据 |
+| --- | --- | --- |
+| Node | **^22.18.0 \|\| >=24.12.0** | `package.json` 的 `engines`；Vite 8 另要求 `^20.19.0 \|\| >=22.12.0` |
+| npm | 10+ | Node 22 自带 |
+
+仓库根 [`.nvmrc`](../.nvmrc) 固定为 `22.20.0`。使用 nvm-windows 时先切换版本：
+
+```powershell
+nvm use 22.20.0
+node -v   # v22.20.0
+npm -v    # 10.x
+```
+
+`frontend/.npmrc` 设置了 `engine-strict=true`，Node 版本不符时 `npm install` 会直接报 `EBADENGINE`，而不是等到 `npm run dev` 才抛出 `SyntaxError: Unexpected token '.'`。
+
+> PowerShell 若提示「禁止运行脚本 npm.ps1」，改用 `npm.cmd run dev`，或执行 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。
+
 ## 本地运行
 
 ```bash
