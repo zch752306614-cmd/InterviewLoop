@@ -89,10 +89,10 @@ export const positionApi = {
 }
 
 export const questionApi = {
-  list: (page: number, pageSize: number) =>
+  list: (page: number, pageSize: number, category?: string) =>
     request
       .get<PageResult<InterviewQuestion>>(`${BASE}/interview-questions`, {
-        params: { page, page_size: pageSize },
+        params: { page, page_size: pageSize, ...(category ? { category } : {}) },
       })
       .then((res) => res.data),
   create: (data: InterviewQuestionPayload) =>

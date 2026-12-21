@@ -1,6 +1,8 @@
 """Idempotent built-in job catalog seeding.
 
 字典数据放在 app/data/job_catalog.json（随代码入库、可审计），本模块只负责校验与 upsert。
+覆盖全行业：tech_stack 沿用历史字段名，语义为「岗位核心能力域」，技术岗填技术栈，
+非技术岗填专业知识、业务流程、资质与方法论；在出题链路里只作为方向边界。
 Java 类比：等价于 Flyway 的 repeatable migration / 启动时字典表同步。
 """
 

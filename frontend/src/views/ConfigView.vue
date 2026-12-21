@@ -11,6 +11,7 @@ import {
   type InterviewTemplate,
   type JobPosition,
 } from '@/api/config'
+import { catalogApi } from '@/api/resume'
 
 type TabKey = 'positions' | 'questions' | 'templates'
 
@@ -21,6 +22,8 @@ const templates = ref<InterviewTemplate[]>([])
 const page = ref(1)
 const pageSize = 20
 const total = ref(0)
+const categoryFilter = ref('')
+const categories = ref<string[]>([])
 const loading = ref(false)
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -76,7 +79,7 @@ async function load() {
       positions.value = result.items
       total.value = result.total
     } else if (activeTab.value === 'questions') {
-      const result = await questionApi.list(page.value, pageSize)
+      const result = await questionApi.list(page.value, pageSize, categoryFilter.value)
       questions.value = result.items
       total.value = result.total
     } else {
@@ -189,7 +192,14 @@ watch(activeTab, () => {
   page.value = 1
   void load()
 })
-onMounted(load)
+watch(categoryFilter, () => {
+  page.value = 1
+  void load()
+})
+onMounted(async () => {
+  categories.value = [...new Set((await catalogApi.list()).map((item) => item.category_l1))]
+  await load()
+})
 </script>
 
 <template>
@@ -209,7 +219,7 @@ onMounted(load)
             <el-table-column prop="name" label="名称" />
             <el-table-column prop="difficulty" label="难度" width="100" />
             <el-table-column prop="status" label="状态" width="100" />
-            <el-table-column label="技术栈">
+            <el-table-column label="能力域">
               <template #default="{ row }">{{ row.tech_stack.join('、') }}</template>
             </el-table-column>
             <el-table-column label="操作" width="150">
@@ -222,6 +232,14 @@ onMounted(load)
         </el-tab-pane>
 
         <el-tab-pane label="题库" name="questions">
+          <el-select
+            v-model="categoryFilter"
+            clearable
+            placeholder="全部行业"
+            class="category-filter"
+          >
+            <el-option v-for="item in categories" :key="item" :label="item" :value="item" />
+          </el-select>
           <el-table v-loading="loading" :data="questions" border>
             <el-table-column prop="category" label="分类" width="120" />
             <el-table-column prop="question_text" label="题目" show-overflow-tooltip />
@@ -270,7 +288,7 @@ onMounted(load)
           </el-form-item>
           <el-form-item label="名称" required><el-input v-model="form.name" /></el-form-item>
           <el-form-item label="描述"><el-input v-model="form.description" type="textarea" /></el-form-item>
-          <el-form-item label="技术栈"><el-input v-model="form.techStack" placeholder="逗号分隔" /></el-form-item>
+          <el-form-item label="能力域"><el-input v-model="form.techStack" placeholder="逗号分隔，如：财务分析、估值建模" /></el-form-item>
         </template>
         <template v-else-if="activeTab === 'questions'">
           <el-form-item label="题目" required>
@@ -326,5 +344,10 @@ onMounted(load)
 .pager {
   margin-top: 16px;
   justify-content: flex-end;
+}
+
+.category-filter {
+  width: 200px;
+  margin-bottom: 12px;
 }
 </style>

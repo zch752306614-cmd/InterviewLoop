@@ -21,13 +21,16 @@ async def list_questions(
     _: CurrentUser,
     session: DbSession,
     job_id: int | None = Query(default=None),
+    category: str | None = Query(default=None, max_length=64),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> Page[InterviewQuestionRead]:
-    """List questions, optionally filtered by job position."""
+    """List questions, optionally filtered by job position or industry category."""
     conditions: list[ColumnElement[bool]] = []
     if job_id is not None:
         conditions.append(InterviewQuestion.job_id == job_id)
+    if category is not None:
+        conditions.append(InterviewQuestion.category == category)
     rows, total = await InterviewQuestionService(session).list_page(page, page_size, *conditions)
     return Page[InterviewQuestionRead](
         items=[InterviewQuestionRead.model_validate(row) for row in rows],

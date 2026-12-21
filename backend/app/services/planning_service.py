@@ -135,7 +135,7 @@ class InterviewPlanService:
             "POSITION_NAME": catalog.name,
             "CATEGORY_L1": catalog.category_l1,
             "CATEGORY_L2": catalog.category_l2,
-            "TECH_STACK": "、".join(catalog.tech_stack),
+            "CAPABILITY_DOMAIN": "、".join(catalog.tech_stack),
             "PROFILE_JSON": json.dumps(profile.profile_json, ensure_ascii=False),
             "QUESTION_COUNT": str(count),
         }

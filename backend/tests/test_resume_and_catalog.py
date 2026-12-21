@@ -17,16 +17,30 @@ from tests.m4_helpers import seed_m4_context
 
 def test_catalog_seed_is_idempotent() -> None:
     async def scenario(session: AsyncSession) -> None:
-        assert len(load_catalog()) == 40
+        assert len(load_catalog()) == 76
         total, changes = await ensure_catalog(session)
-        assert (total, len(changes)) == (40, 40)
+        assert (total, len(changes)) == (76, 76)
         total2, changes2 = await ensure_catalog(session)
-        assert (total2, changes2) == (40, [])
+        assert (total2, changes2) == (76, [])
         rows = (await session.execute(select(JobCatalog))).scalars().all()
-        assert len(rows) == 40
+        assert len(rows) == 76
         assert all(row.status == "active" for row in rows)
 
     run_with_session(scenario)
+
+
+def test_catalog_covers_whole_industry_spectrum() -> None:
+    """字典不能只覆盖计算机方向；每条岗位都要有可用作方向边界的能力域。"""
+    entries = load_catalog()
+    categories = {entry.category_l1 for entry in entries}
+    assert len(categories) == 12
+    assert {"金融财会", "医疗健康", "教育培训", "生产制造与供应链"} <= categories
+    assert all(entry.tech_stack for entry in entries)
+    assert all(entry.category_l2 for entry in entries)
+    non_tech = [entry for entry in entries if entry.category_l1 == "金融财会"]
+    assert len(non_tech) == 5
+    assert all("Java" not in entry.tech_stack for entry in non_tech)
+    assert len({entry.sort_no for entry in entries}) == len(entries)
 
 
 def test_resume_text_crud_and_ownership() -> None:

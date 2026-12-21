@@ -2,6 +2,8 @@
 
 Java 类比：数据字典 / CodeList 表，与用户自建的 il_job_positions 语义分离。
 创建面试只能引用本表，避免自由填写岗位导致出题范围失控。
+字典面向全行业；tech_stack 为历史字段名，实际语义是「岗位核心能力域」，
+技术岗是技术栈，非技术岗是专业知识、业务流程、资质与方法论。
 """
 
 from datetime import datetime

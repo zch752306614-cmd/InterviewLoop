@@ -23,7 +23,8 @@ uv sync
 cp .env.example .env
 uv run alembic upgrade head   # 首次启动前建表（共享库中只管理 il_ 前缀表）
 uv run python -m scripts.seed_admin  # 首次初始化管理员（幂等，凭据在 .env）
-uv run python -m scripts.seed_job_catalog  # 首次初始化标准岗位字典（幂等，40 条）
+uv run python -m scripts.seed_job_catalog  # 首次初始化标准岗位字典（幂等，76 条 / 12 个行业大类）
+uv run python -m scripts.seed_question_bank  # 初始化多行业演示题库（幂等，测试阶段用）
 uv run python -m scripts.seed_prompt_templates  # 首次初始化 Prompt 模板（幂等，3 条）
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
@@ -49,6 +50,8 @@ API 文档：<http://127.0.0.1:8000/api/v1/docs>。
 | 规范 | Ruff + mypy + pytest + Alembic（后端）、ESLint + Prettier + vue-tsc（前端） |
 
 基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架按模块按需评估。第四阶段落地用户与权限、岗位/题库/模板配置、面试会话状态机与对话历史；第五阶段已落地标准岗位字典、简历管理（M4）、Prompt 模板与结构化简历、面试计划生成（M5），以及动态提问、智能追问与上下文窗口管理（M6）；评估与 RAG 属后续模块。
+
+**面试面向全行业**：标准岗位字典覆盖 12 个行业大类（含技术研发、金融财会、医疗健康、教育培训、市场营销与销售、人力资源与法务、生产制造与供应链、建筑与房地产、文化传媒与设计等）。`tech_stack` 为历史字段名，实际语义是「岗位核心能力域」——技术岗填技术栈，非技术岗填专业知识、业务流程、资质与方法论；在出题链路里只作方向边界，考察内容以候选人结构化简历为准（口径 2），不得越界到无关行业。测试阶段的演示题库同样覆盖多个行业，便于验证跨行业出题效果。
 
 ## 开发阶段
 

@@ -106,7 +106,7 @@ class InterviewAgentService:
         current = context.current_item
         values = {
             "POSITION_NAME": context.position_name,
-            "TECH_STACK": context.tech_stack,
+            "CAPABILITY_DOMAIN": context.capability_domain,
             "PROFILE_JSON": context.profile_json,
             "QUESTION_COUNT": str(context.question_count),
             "DONE_COUNT": str(context.done_count),

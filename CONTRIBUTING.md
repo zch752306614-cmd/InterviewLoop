@@ -16,7 +16,7 @@ InterviewLoop/
 │   │   ├── schemas/          # 请求/响应 DTO（Pydantic）
 │   │   ├── models/           # ORM 实体，统一 il_ 前缀（第四阶段建表）
 │   │   ├── services/         # 业务逻辑、泛型仓储、状态机、LLM 编排服务（第四、五阶段）
-│   │   ├── data/             # 内置基础数据（岗位字典、Prompt 模板 JSON，第五阶段）
+│   │   ├── data/             # 内置基础数据（全行业岗位字典、演示题库、Prompt 模板 JSON）
 │   │   └── agent/            # LLM / Agent / RAG 编排（M6 起落地上下文组装）
 │   ├── alembic/              # 数据库迁移脚本（第三阶段初始化）
 │   ├── alembic.ini           # Alembic 框架标准配置，不含凭据
@@ -63,6 +63,7 @@ InterviewLoop/
 - 业务异常继承 `AppError` 由全局处理器映射状态码，Controller 不散落 try/except；事务边界由 `get_db_session` 与 service 显式提交共同保证。
 - LLM 输出一律经 `app/core/llm/structured.py` 做「剥围栏 → 取 JSON → Pydantic 校验 → 带反馈重试」，业务 service 不自行解析字符串；上游失败统一转 `ExternalServiceError`（502）。
 - Prompt 文本只放 `app/data/prompt_templates.json` 与版本化模板表，不硬编码在 service 里；管理员改动自增 `version`，内置 seed 不覆盖已改版本。
+- 面试面向全行业：岗位字典与出题模板不得出现技术岗专属措辞；`tech_stack` 沿用历史字段名，语义为「岗位核心能力域」，只作方向边界，考察内容以候选人结构化简历为准。
 - 动态提问的上下文窗口由 `app/agent/context_builder.py` 统一裁剪（条数 + 字符预算），Redis 只存旁路快照，数据库为权威来源；追问深度上限与计划推进等确定性约束由 service 裁决，LLM 原始决策与最终决策分别记入 `il_interview_turns` 的 `question_type` / `decision`。
 
 ## 4. 命令入口
@@ -78,7 +79,8 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy app                            # 类型检查
 uv run python -m scripts.check_infrastructure  # 第三阶段资源验收（需 .env）
 uv run python -m scripts.seed_admin            # 首次初始化管理员（幂等，需 .env）
-uv run python -m scripts.seed_job_catalog      # 首次初始化标准岗位字典（幂等，需 .env）
+uv run python -m scripts.seed_job_catalog      # 首次初始化全行业标准岗位字典（幂等，需 .env）
+uv run python -m scripts.seed_question_bank    # 初始化多行业演示题库（幂等，测试阶段用）
 uv run python -m scripts.seed_prompt_templates # 首次初始化 Prompt 模板（幂等，需 .env）
 uv run alembic current                     # 迁移状态（只读）
 uv run alembic revision --autogenerate -m "create xxx table"
