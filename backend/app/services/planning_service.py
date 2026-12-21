@@ -10,9 +10,9 @@ from pydantic import BaseModel
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ExternalServiceError, InvalidStateError, NotFoundError
-from app.core.llm.client import LLMResult, LLMUnavailableError, Message
-from app.core.llm.structured import LLMOutputError, complete_structured
+from app.core.errors import InvalidStateError, NotFoundError
+from app.core.llm.client import LLMResult, Message
+from app.core.llm.structured import complete_structured_business
 from app.models.interview_plan import InterviewPlan, InterviewPlanItem
 from app.models.job_catalog import JobCatalog
 from app.models.resume_profile import ResumeProfile
@@ -33,11 +33,8 @@ _MAX_PLAN_ITEMS = 30
 async def _structured[T: BaseModel](
     messages: list[Message], schema: type[T], *, max_tokens: int
 ) -> tuple[T, LLMResult]:
-    """Call the structured LLM layer and normalize upstream failures to HTTP 502."""
-    try:
-        return await complete_structured(messages, schema, max_tokens=max_tokens)
-    except (LLMOutputError, LLMUnavailableError) as exc:
-        raise ExternalServiceError(f"LLM 结构化输出失败：{exc}") from exc
+    """Call the shared structured LLM layer (kept as a seam for tests)."""
+    return await complete_structured_business(messages, schema, max_tokens=max_tokens)
 
 
 class ResumeProfileService:

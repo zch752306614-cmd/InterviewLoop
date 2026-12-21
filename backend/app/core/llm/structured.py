@@ -11,6 +11,7 @@ import re
 
 from pydantic import BaseModel, ValidationError
 
+from app.core.errors import ExternalServiceError
 from app.core.llm.client import LLMResult, LLMUnavailableError, Message, complete
 
 logger = logging.getLogger(__name__)
@@ -84,3 +85,19 @@ async def complete_structured[T: BaseModel](
                 {"role": "user", "content": _RETRY_HINT.format(reason=last_reason)},
             ]
     raise LLMOutputError(f"LLM 结构化输出连续 {attempts} 次不符合 {schema.__name__}：{last_reason}")
+
+
+async def complete_structured_business[T: BaseModel](
+    messages: list[Message],
+    schema: type[T],
+    *,
+    max_tokens: int = 1200,
+) -> tuple[T, LLMResult]:
+    """Call the structured layer and normalize upstream failures to HTTP 502.
+
+    供 service 层共用，避免每个编排服务各自复制「转 ExternalServiceError」的样板。
+    """
+    try:
+        return await complete_structured(messages, schema, max_tokens=max_tokens)
+    except (LLMOutputError, LLMUnavailableError) as exc:
+        raise ExternalServiceError(f"LLM 结构化输出失败：{exc}") from exc

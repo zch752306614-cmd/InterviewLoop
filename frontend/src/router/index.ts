@@ -29,6 +29,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/interview/:id',
+      name: 'interview',
+      component: () => import('../views/InterviewView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/prompts',
       name: 'prompts',
       component: () => import('../views/PromptsView.vue'),

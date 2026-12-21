@@ -18,6 +18,7 @@ from app.models import (  # noqa: E402, F401
     interview_question,
     interview_session,
     interview_template,
+    interview_turn,
     job_catalog,
     job_position,
     prompt_template,

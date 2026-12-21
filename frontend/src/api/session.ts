@@ -54,6 +54,7 @@ export const sessionApi = {
       .then((res) => res.data),
   create: (data: SessionCreate) =>
     request.post<SessionRead>(BASE, data).then((res) => res.data),
+  get: (id: number) => request.get<SessionRead>(`${BASE}/${id}`).then((res) => res.data),
   transition: (id: number, target: SessionStatus) =>
     request.post<SessionRead>(`${BASE}/${id}/transition`, { target }).then((res) => res.data),
   listMessages: (id: number, page: number, pageSize: number) =>

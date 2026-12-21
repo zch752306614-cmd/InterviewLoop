@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 import {
@@ -12,6 +12,8 @@ import {
 } from '@/api/session'
 import { catalogApi, resumeApi, type JobCatalogRead, type ResumeRead } from '@/api/resume'
 import { planApi, type PlanItemRead, type PlanItemStatus, type PlanRead } from '@/api/planning'
+
+const router = useRouter()
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
   created: '待开始',
@@ -214,8 +216,11 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" />
-        <el-table-column label="操作" width="380">
+        <el-table-column label="操作" width="450">
           <template #default="{ row }">
+            <el-button link type="success" @click="router.push(`/interview/${(row as SessionRead).id}`)">
+              进入面试
+            </el-button>
             <el-button
               v-for="target in TRANSITIONS[row.status as SessionStatus]"
               :key="target"

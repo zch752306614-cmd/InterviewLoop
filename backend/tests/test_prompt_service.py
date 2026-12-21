@@ -15,7 +15,12 @@ from tests.helpers import run_with_session
 
 
 def test_load_templates_and_single_pass_render() -> None:
-    assert {entry.code for entry in load_templates()} == {"resume_extract", "plan_generate"}
+    entries = {entry.code: entry for entry in load_templates()}
+    assert set(entries) == {"resume_extract", "plan_generate", "interview_turn"}
+    # 出题口径 2：岗位只定方向，简历优先，冲突时不硬考简历没有的技术
+    assert "以简历为准" in entries["plan_generate"].system_prompt
+    assert "仅作方向边界" in entries["plan_generate"].user_template
+    assert "追问深度上限" in entries["interview_turn"].system_prompt
     # 替换值本身含占位符时不能被二次扫描，否则会造成模板注入
     assert render("A {{NAME}} B {{NAME}}", {"NAME": "{{OTHER}}"}) == "A {{OTHER}} B {{OTHER}}"
 
@@ -23,8 +28,8 @@ def test_load_templates_and_single_pass_render() -> None:
 def test_seed_is_idempotent_and_preserves_admin_edits() -> None:
     async def scenario(session: AsyncSession) -> None:
         total, changes = await ensure_prompt_templates(session)
-        assert total == 2 and len(changes) == 2
-        assert await ensure_prompt_templates(session) == (2, [])
+        assert total == 3 and len(changes) == 3
+        assert await ensure_prompt_templates(session) == (3, [])
 
         service = PromptTemplateService(session)
         updated = await service.update("resume_extract", PromptTemplateUpdate(name="改过的名字"))
@@ -33,7 +38,7 @@ def test_seed_is_idempotent_and_preserves_admin_edits() -> None:
         assert unchanged.version == 2
 
         # 管理员改过的内置模板不再被 seed 覆盖
-        assert await ensure_prompt_templates(session) == (2, [])
+        assert await ensure_prompt_templates(session) == (3, [])
         assert (await service.get_active("resume_extract")).name == "改过的名字"
 
     run_with_session(scenario)

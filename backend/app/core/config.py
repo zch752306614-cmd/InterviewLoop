@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     resume_max_pages: int = 20
     resume_max_text_length: int = 20000
 
+    # ---------- 面试上下文（M6 动态提问与追问） ----------
+    interview_context_max_messages: int = 12
+    interview_context_max_chars: int = 6000
+    interview_max_followup_depth: int = 2
+
     # ---------- LLM 供应商（OpenAI 兼容协议） ----------
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_base_url: str = "https://api.deepseek.com/v1"
