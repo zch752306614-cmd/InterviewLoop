@@ -26,6 +26,11 @@ def test_load_templates_and_single_pass_render() -> None:
     assert "以简历为准" in entries["plan_generate"].system_prompt
     assert "仅作方向边界" in entries["plan_generate"].user_template
     assert "追问深度上限" in entries["interview_turn"].system_prompt
+    # M7b 软参考：参考题占位符存在，且措辞明确「仅供参考、不得照抄」
+    for code in ("plan_generate", "interview_turn"):
+        assert "{{REFERENCE_QUESTIONS}}" in entries[code].user_template
+        assert "仅供参考" in entries[code].user_template
+        assert "不得照抄" in entries[code].system_prompt
     # 全行业口径：模板不得残留技术岗专属措辞，能力域只作方向边界
     for entry in entries.values():
         assert "资深技术" not in entry.system_prompt

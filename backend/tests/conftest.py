@@ -20,3 +20,19 @@ def jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         settings, "jwt_secret_key", SecretStr("ci-only-test-secret-key-with-at-least-32-bytes")
     )
+
+
+@pytest.fixture(autouse=True)
+def no_rag_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep unit tests offline: RAG references degrade to empty by default.
+
+    M7b retriever tests exercise QuestionRetriever directly with a fake ES client,
+    so patching these prompt-injection seams does not hide anything they assert.
+    """
+    from app.services import interview_agent_service, planning_service
+
+    async def empty(*_args: object, **_kwargs: object) -> str:
+        return "（无可用参考题）"
+
+    monkeypatch.setattr(planning_service, "retrieve_reference_block", empty)
+    monkeypatch.setattr(interview_agent_service, "retrieve_reference_block", empty)

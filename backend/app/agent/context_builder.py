@@ -41,6 +41,7 @@ class InterviewContext:
 
     session_id: int
     position_name: str
+    category_l1: str
     capability_domain: str
     profile_json: str
     items: tuple[PlanItemSnapshot, ...]
@@ -76,6 +77,7 @@ class InterviewContext:
         return {
             "session_id": self.session_id,
             "position_name": self.position_name,
+            "category_l1": self.category_l1,
             "current_item_id": self.current_item.id if self.current_item else None,
             "current_dimension": self.current_item.dimension if self.current_item else "",
             "question_count": self.question_count,
@@ -159,6 +161,7 @@ class InterviewContextBuilder:
         return InterviewContext(
             session_id=session_id,
             position_name=catalog.name,
+            category_l1=catalog.category_l1,
             capability_domain="、".join(catalog.tech_stack),
             profile_json=_compact_profile(profile.profile_json),
             items=snapshots,

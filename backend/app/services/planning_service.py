@@ -11,11 +11,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import InvalidStateError, NotFoundError
+from app.core.es_client import get_es_client
 from app.core.llm.client import LLMResult, Message
 from app.core.llm.structured import complete_structured_business
 from app.models.interview_plan import InterviewPlan, InterviewPlanItem
 from app.models.job_catalog import JobCatalog
 from app.models.resume_profile import ResumeProfile
+from app.rag.retriever import QuestionRetriever
 from app.schemas.planning import (
     PlanDraft,
     PlanItemStatus,
@@ -35,6 +37,19 @@ async def _structured[T: BaseModel](
 ) -> tuple[T, LLMResult]:
     """Call the shared structured LLM layer (kept as a seam for tests)."""
     return await complete_structured_business(messages, schema, max_tokens=max_tokens)
+
+
+async def retrieve_reference_block(
+    position_name: str,
+    capability_domain: str,
+    profile_json: dict[str, object],
+    category: str | None = None,
+) -> str:
+    """Return the soft-reference prompt block (seam; retrieval degrades to empty)."""
+    result = await QuestionRetriever(get_es_client()).retrieve(
+        position_name, capability_domain, profile_json, category=category
+    )
+    return result.prompt_block
 
 
 class ResumeProfileService:
@@ -137,6 +152,12 @@ class InterviewPlanService:
             "CATEGORY_L2": catalog.category_l2,
             "CAPABILITY_DOMAIN": "、".join(catalog.tech_stack),
             "PROFILE_JSON": json.dumps(profile.profile_json, ensure_ascii=False),
+            "REFERENCE_QUESTIONS": await retrieve_reference_block(
+                catalog.name,
+                "、".join(catalog.tech_stack),
+                profile.profile_json,
+                category=catalog.category_l1,
+            ),
             "QUESTION_COUNT": str(count),
         }
         messages = PromptTemplateService(self._session).build_messages(template, values)

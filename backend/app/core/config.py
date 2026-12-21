@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     # ---------- 面试评估（M7a） ----------
     evaluation_max_history_chars: int = 12000
 
+    # ---------- RAG 题库参考池（M7b，软参考不阻断面试） ----------
+    rag_index_name: str = "il_question_vectors"
+    rag_top_k: int = 3
+    rag_min_score: float = 0.35
+
     # ---------- LLM 供应商（OpenAI 兼容协议） ----------
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_base_url: str = "https://api.deepseek.com/v1"

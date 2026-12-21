@@ -17,7 +17,8 @@ InterviewLoop/
 │   │   ├── models/           # ORM 实体，统一 il_ 前缀（第四阶段建表）
 │   │   ├── services/         # 业务逻辑、泛型仓储、状态机、LLM 编排服务（第四、五阶段）
 │   │   ├── data/             # 内置基础数据（全行业岗位字典、演示题库、Prompt 模板 JSON）
-│   │   └── agent/            # LLM / Agent / RAG 编排（M6 起落地上下文组装）
+│   │   ├── agent/            # LLM / Agent 编排（M6 起落地上下文组装）
+│   │   └── rag/              # 题库向量化与语义检索（M7b：ES 索引 IO + 检索降级）
 │   ├── alembic/              # 数据库迁移脚本（第三阶段初始化）
 │   ├── alembic.ini           # Alembic 框架标准配置，不含凭据
 │   ├── scripts/              # 手动运维/检查脚本，用 python -m 运行
@@ -65,6 +66,7 @@ InterviewLoop/
 - Prompt 文本只放 `app/data/prompt_templates.json` 与版本化模板表，不硬编码在 service 里；管理员改动自增 `version`，内置 seed 不覆盖已改版本。
 - 面试面向全行业：岗位字典与出题模板不得出现技术岗专属措辞；`tech_stack` 沿用历史字段名，语义为「岗位核心能力域」，只作方向边界，考察内容以候选人结构化简历为准。
 - 评估（M7a）只评分不给题：维度必须沿用面试计划，LLM 漏项由 service 补中性项；总分取维度均值，推荐枚举由 service 校验，已结束且无候选人回答的会话不得评估。
+- RAG 参考池（M7b）只做软参考：召回题经 `{{REFERENCE_QUESTIONS}}` 注入 Prompt，措辞必须声明「仅供参考、不得照抄、忽略与简历无关项」；检索/embedding 任一失败降级为空参考，绝不阻断面试；同行业先过滤、不足再全库补齐；向量化只由 `seed_question_vectors.py` 全量重建，不写业务库。
 - 动态提问的上下文窗口由 `app/agent/context_builder.py` 统一裁剪（条数 + 字符预算），Redis 只存旁路快照，数据库为权威来源；追问深度上限与计划推进等确定性约束由 service 裁决，LLM 原始决策与最终决策分别记入 `il_interview_turns` 的 `question_type` / `decision`。
 
 ## 4. 命令入口
@@ -83,6 +85,7 @@ uv run python -m scripts.seed_admin            # 首次初始化管理员（幂�
 uv run python -m scripts.seed_job_catalog      # 首次初始化全行业标准岗位字典（幂等，需 .env）
 uv run python -m scripts.seed_question_bank    # 初始化多行业演示题库（幂等，测试阶段用）
 uv run python -m scripts.seed_prompt_templates # 首次初始化 Prompt 模板（幂等，需 .env）
+uv run python -m scripts.seed_question_vectors # 题库向量化写入 ES（幂等全量重建，需 ES + embedding）
 uv run alembic current                     # 迁移状态（只读）
 uv run alembic revision --autogenerate -m "create xxx table"
 uv run alembic upgrade head                # 执行迁移（只管理 il_ 前缀表）

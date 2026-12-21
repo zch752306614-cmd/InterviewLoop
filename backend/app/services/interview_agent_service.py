@@ -5,18 +5,22 @@
 LLM 只产出「问什么、为什么」，确定性约束全部留在本服务，避免模型把面试推进到非法状态。
 """
 
+import json
+
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.context_builder import InterviewContext, InterviewContextBuilder
 from app.core.errors import InvalidStateError
+from app.core.es_client import get_es_client
 from app.core.llm.client import LLMResult, Message
 from app.core.llm.structured import complete_structured_business
 from app.models.interview_message import InterviewMessage
 from app.models.interview_plan import InterviewPlanItem
 from app.models.interview_session import InterviewSession
 from app.models.interview_turn import InterviewTurn
+from app.rag.retriever import QuestionRetriever
 from app.schemas.agent import AnswerRequest, TurnDraft, TurnResponse, TurnType
 from app.schemas.planning import PlanItemStatus
 from app.schemas.session import MessageRead, MessageRole
@@ -34,6 +38,17 @@ async def _structured[T: BaseModel](
 ) -> tuple[T, LLMResult]:
     """Call the shared structured LLM layer (kept as a seam for tests)."""
     return await complete_structured_business(messages, schema, max_tokens=max_tokens)
+
+
+async def retrieve_reference_block(context: InterviewContext) -> str:
+    """Return the soft-reference prompt block (seam; retrieval degrades to empty)."""
+    result = await QuestionRetriever(get_es_client()).retrieve(
+        context.position_name,
+        context.capability_domain,
+        json.loads(context.profile_json),
+        category=context.category_l1,
+    )
+    return result.prompt_block
 
 
 class InterviewAgentService:
@@ -108,6 +123,7 @@ class InterviewAgentService:
             "POSITION_NAME": context.position_name,
             "CAPABILITY_DOMAIN": context.capability_domain,
             "PROFILE_JSON": context.profile_json,
+            "REFERENCE_QUESTIONS": await retrieve_reference_block(context),
             "QUESTION_COUNT": str(context.question_count),
             "DONE_COUNT": str(context.done_count),
             "PLAN_PROGRESS": context.plan_progress,

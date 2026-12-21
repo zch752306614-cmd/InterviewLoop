@@ -16,6 +16,7 @@ import {
   type EvaluationRead,
   type Recommendation,
 } from '@/api/evaluation'
+import { ragApi, type ReferencePreview } from '@/api/rag'
 
 const route = useRoute()
 const router = useRouter()
@@ -56,6 +57,7 @@ const messages = ref<{ id: number; round_no: number; role: MessageRole; content:
 const context = ref<ContextRead | null>(null)
 const turns = ref<InterviewTurnRead[]>([])
 const cachedContext = ref<ContextRead | null>(null)
+const references = ref<ReferencePreview | null>(null)
 const evaluation = ref<EvaluationRead | null>(null)
 const lastTurn = ref<TurnResponse | null>(null)
 const answer = ref('')
@@ -73,13 +75,14 @@ const progressPercent = computed(() => {
 
 async function loadAll() {
   const id = sessionId.value
-  const [detail, history, snapshot, audit, cache, report] = await Promise.all([
+  const [detail, history, snapshot, audit, cache, report, refs] = await Promise.all([
     sessionApi.get(id),
     sessionApi.listMessages(id, 1, 200),
     agentApi.context(id).catch(() => null),
     agentApi.turns(id),
     agentApi.cachedContext(id).catch(() => null),
     evaluationApi.get(id).catch(() => null),
+    ragApi.preview(id).catch(() => null),
   ])
   session.value = detail
   messages.value = history.items
@@ -87,6 +90,7 @@ async function loadAll() {
   turns.value = audit
   cachedContext.value = cache?.cached_context ?? null
   evaluation.value = report
+  references.value = refs
 }
 
 async function run(action: () => Promise<TurnResponse>) {
@@ -246,6 +250,25 @@ onMounted(() => {
             </el-collapse>
           </template>
           <el-empty v-else description="尚未生成面试计划" :image-size="60" />
+        </el-card>
+
+        <el-card shadow="never" class="side">
+          <template #header>
+            <div class="header">
+              <span>题库参考题</span>
+              <el-tag v-if="references?.degraded" type="warning" size="small">检索降级</el-tag>
+            </div>
+          </template>
+          <p class="hint">语义召回，仅供 LLM 参考，不强制照抄</p>
+          <div v-for="q in references?.questions ?? []" :key="q.question_id" class="reference">
+            <span class="meta">{{ q.category }} · {{ q.difficulty }} · {{ q.score.toFixed(2) }}</span>
+            <p>{{ q.question_text }}</p>
+          </div>
+          <el-empty
+            v-if="!references?.questions?.length"
+            :description="references?.degraded ? '检索暂不可用' : '暂无参考题'"
+            :image-size="50"
+          />
         </el-card>
 
         <el-card shadow="never" class="side">
@@ -437,6 +460,17 @@ onMounted(() => {
   white-space: pre-wrap;
   font-size: 12px;
   line-height: 1.6;
+}
+
+.reference {
+  border-bottom: 1px solid var(--color-border);
+  padding: 8px 0;
+  font-size: 13px;
+}
+
+.reference p {
+  margin: 4px 0 0;
+  line-height: 1.5;
 }
 
 .audit {
