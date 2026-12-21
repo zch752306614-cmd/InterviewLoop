@@ -12,6 +12,7 @@ export interface ReferenceQuestion {
 export interface ReferencePreview {
   session_id: number
   degraded: boolean
+  reranked: boolean
   questions: ReferenceQuestion[]
 }
 

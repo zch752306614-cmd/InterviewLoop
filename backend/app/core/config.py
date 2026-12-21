@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     rag_index_name: str = "il_question_vectors"
     rag_top_k: int = 3
     rag_min_score: float = 0.35
+    # 同行业题余弦分数天然偏低，单独放宽阈值，避免行业题被全局阈值过滤掉
+    rag_category_min_score: float = 0.25
+    rag_rerank_enabled: bool = True
+    rag_rerank_candidate_multiplier: int = 3
+    rag_rerank_timeout_seconds: float = 8.0
 
     # ---------- LLM 供应商（OpenAI 兼容协议） ----------
     deepseek_api_key: SecretStr = SecretStr("")

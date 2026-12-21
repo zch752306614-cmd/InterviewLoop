@@ -257,9 +257,10 @@ onMounted(() => {
             <div class="header">
               <span>题库参考题</span>
               <el-tag v-if="references?.degraded" type="warning" size="small">检索降级</el-tag>
+              <el-tag v-else-if="references?.reranked" type="success" size="small">已重排</el-tag>
             </div>
           </template>
-          <p class="hint">语义召回，仅供 LLM 参考，不强制照抄</p>
+          <p class="hint">语义召回 + 重排精筛，仅供 LLM 参考，不强制照抄</p>
           <div v-for="q in references?.questions ?? []" :key="q.question_id" class="reference">
             <span class="meta">{{ q.category }} · {{ q.difficulty }} · {{ q.score.toFixed(2) }}</span>
             <p>{{ q.question_text }}</p>

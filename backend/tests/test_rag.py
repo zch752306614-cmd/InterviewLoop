@@ -60,12 +60,14 @@ def test_retriever_degrades_to_empty_on_embedding_failure(monkeypatch) -> None: 
 def test_retriever_filters_category_then_backfills(monkeypatch) -> None:  # type: ignore[no-untyped-def]
     """Same-industry hits come first; short results are backfilled from the whole bank."""
     seen_categories: list[str | None] = []
+    seen_min_scores: list[float] = []
 
     async def fake_embed(texts: list[str]) -> tuple[list[list[float]], str]:
         return [[0.1] * 1024 for _ in texts], "stub"
 
     def fake_search(config, query_vector, *, top_k, min_score, category=None, index=None):  # type: ignore[no-untyped-def]
         seen_categories.append(category)
+        seen_min_scores.append(min_score)
         if category == "医疗健康":
             return [
                 ScoredQuestion(1, "医疗题", "医疗健康", "medium", 0.5),
@@ -84,6 +86,7 @@ def test_retriever_filters_category_then_backfills(monkeypatch) -> None:  # type
         )
     )
     assert seen_categories == ["医疗健康", None]
+    assert seen_min_scores == [settings.rag_category_min_score, settings.rag_min_score]
     assert [q.question_id for q in result.questions] == [1, 2, 3]
     assert result.degraded is False
 
@@ -126,3 +129,102 @@ def test_search_applies_cosine_script_and_min_score(monkeypatch) -> None:  # typ
     script = query["script_score"]["script"]  # type: ignore[index]
     assert "cosineSimilarity" in script["source"]
     assert "金融财会" in str(query["script_score"]["query"])  # type: ignore[index]
+
+
+def test_retriever_expands_candidates_applies_rerank_and_truncates(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Rerank sees an enlarged candidate pool but only top_k results are returned."""
+    captured: dict[str, object] = {}
+
+    async def fake_embed(texts: list[str]) -> tuple[list[list[float]], str]:
+        return [[0.1] * 1024 for _ in texts], "stub"
+
+    def fake_search(config, query_vector, *, top_k, min_score, category=None, index=None):  # type: ignore[no-untyped-def]
+        captured["top_k"] = top_k
+        return [
+            ScoredQuestion(i, f"题{i}", "金融财会", "medium", 0.6 - i * 0.01) for i in range(1, 10)
+        ]
+
+    async def fake_rerank(query, questions):  # type: ignore[no-untyped-def]
+        captured["query"] = query
+        captured["candidate_ids"] = [q.question_id for q in questions]
+        return list(reversed(questions))
+
+    monkeypatch.setattr(settings, "rag_rerank_enabled", True)
+    monkeypatch.setattr(settings, "rag_rerank_candidate_multiplier", 3)
+    monkeypatch.setattr(retriever_module, "embed", fake_embed)
+    monkeypatch.setattr(retriever_module, "search", fake_search)
+    monkeypatch.setattr(retriever_module, "rerank_questions", fake_rerank)
+
+    result = asyncio.run(
+        QuestionRetriever(object()).retrieve(  # type: ignore[arg-type]
+            "财务分析师", "估值、建模", {"skills": ["财务建模"]}, category="金融财会", top_k=2
+        )
+    )
+
+    assert captured["top_k"] == 6
+    assert captured["candidate_ids"] == list(range(1, 10))
+    assert "财务建模" in str(captured["query"])
+    assert [q.question_id for q in result.questions] == [9, 8]
+    assert result.degraded is False and result.reranked is True
+
+
+def test_retriever_keeps_es_order_when_rerank_fails(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """A failed rerank is a partial degradation: ES order survives, no empty result."""
+
+    async def fake_embed(texts: list[str]) -> tuple[list[list[float]], str]:
+        return [[0.1] * 1024 for _ in texts], "stub"
+
+    def fake_search(config, query_vector, *, top_k, min_score, category=None, index=None):  # type: ignore[no-untyped-def]
+        return [
+            ScoredQuestion(1, "题1", "金融财会", "medium", 0.6),
+            ScoredQuestion(2, "题2", "金融财会", "medium", 0.5),
+        ]
+
+    async def failed_rerank(query, questions):  # type: ignore[no-untyped-def]
+        return None
+
+    monkeypatch.setattr(settings, "rag_rerank_enabled", True)
+    monkeypatch.setattr(retriever_module, "embed", fake_embed)
+    monkeypatch.setattr(retriever_module, "search", fake_search)
+    monkeypatch.setattr(retriever_module, "rerank_questions", failed_rerank)
+
+    result = asyncio.run(
+        QuestionRetriever(object()).retrieve(  # type: ignore[arg-type]
+            "财务分析师", "估值", {"skills": ["建模"]}, top_k=2
+        )
+    )
+
+    assert [q.question_id for q in result.questions] == [1, 2]
+    assert result.degraded is False and result.reranked is False
+
+
+def test_retriever_rerank_keeps_same_industry_ahead_of_backfill(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Rerank runs per group so full-bank backfill never outranks industry hits."""
+
+    async def fake_embed(texts: list[str]) -> tuple[list[list[float]], str]:
+        return [[0.1] * 1024 for _ in texts], "stub"
+
+    def fake_search(config, query_vector, *, top_k, min_score, category=None, index=None):  # type: ignore[no-untyped-def]
+        if category == "医疗健康":
+            return [ScoredQuestion(1, "医疗题", "医疗健康", "medium", 0.5)]
+        return [
+            ScoredQuestion(2, "全库题A", "金融财会", "medium", 0.9),
+            ScoredQuestion(3, "全库题B", "技术研发", "medium", 0.8),
+        ]
+
+    async def fake_rerank(query, questions):  # type: ignore[no-untyped-def]
+        return list(reversed(questions))
+
+    monkeypatch.setattr(settings, "rag_rerank_enabled", True)
+    monkeypatch.setattr(retriever_module, "embed", fake_embed)
+    monkeypatch.setattr(retriever_module, "search", fake_search)
+    monkeypatch.setattr(retriever_module, "rerank_questions", fake_rerank)
+
+    result = asyncio.run(
+        QuestionRetriever(object()).retrieve(  # type: ignore[arg-type]
+            "医疗器械注册专员", "GMP、注册", {"skills": ["质量体系"]}, category="医疗健康", top_k=2
+        )
+    )
+
+    assert [q.question_id for q in result.questions] == [1, 3]
+    assert result.reranked is True and result.degraded is False

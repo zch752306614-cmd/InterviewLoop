@@ -23,12 +23,12 @@ dependencies = [
     "pypdf>=5,<7",
     # FastAPI UploadFile 需要 multipart 解析
     "python-multipart>=0.0.20,<1",
+    # 重排接口等非 OpenAI 协议调用；同时满足 Starlette TestClient 的 httpx2 偏好
+    "httpx2>=2.18,<3",
 ]
 
 [dependency-groups]
 dev = [
-    # Starlette 1.10 的 TestClient 优先使用 httpx2；装 httpx 会触发废弃告警
-    "httpx2>=2.18,<3",
     # 集成测试用内存 SQLite，CI 无需连接内网 MySQL
     "aiosqlite>=0.20,<1",
     "pytest>=8.3,<10",

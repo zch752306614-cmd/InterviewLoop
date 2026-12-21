@@ -26,13 +26,15 @@ def jwt_secret(monkeypatch: pytest.MonkeyPatch) -> None:
 def no_rag_network(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep unit tests offline: RAG references degrade to empty by default.
 
-    M7b retriever tests exercise QuestionRetriever directly with a fake ES client,
-    so patching these prompt-injection seams does not hide anything they assert.
+    M7b/M7c retriever tests exercise QuestionRetriever directly with a fake ES
+    client, so patching these prompt-injection seams does not hide anything they
+    assert. Rerank is off by default here; tests that need it opt in explicitly.
     """
     from app.services import interview_agent_service, planning_service
 
     async def empty(*_args: object, **_kwargs: object) -> str:
         return "（无可用参考题）"
 
+    monkeypatch.setattr(settings, "rag_rerank_enabled", False)
     monkeypatch.setattr(planning_service, "retrieve_reference_block", empty)
     monkeypatch.setattr(interview_agent_service, "retrieve_reference_block", empty)

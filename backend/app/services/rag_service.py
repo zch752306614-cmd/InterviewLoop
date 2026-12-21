@@ -46,6 +46,7 @@ class RagPreviewService:
         return ReferencePreviewRead(
             session_id=session_id,
             degraded=result.degraded,
+            reranked=result.reranked,
             questions=[
                 ReferenceQuestionRead(
                     question_id=q.question_id,

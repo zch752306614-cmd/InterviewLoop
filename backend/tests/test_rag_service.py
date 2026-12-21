@@ -46,6 +46,7 @@ def test_preview_maps_hits_and_checks_ownership(monkeypatch: pytest.MonkeyPatch)
         entity, _, _ = await seed_m6_context(session)
         result = await RagPreviewService(session).preview(entity.id, 1)
         assert result.session_id == entity.id and result.degraded is False
+        assert result.reranked is False
         assert len(result.questions) == 1
         q = result.questions[0]
         assert q.question_id == 42 and q.score == 0.72 and q.category == "技术研发"
