@@ -25,7 +25,7 @@ uv run alembic upgrade head   # 首次启动前建表（共享库中只管理 il
 uv run python -m scripts.seed_admin  # 首次初始化管理员（幂等，凭据在 .env）
 uv run python -m scripts.seed_job_catalog  # 首次初始化标准岗位字典（幂等，76 条 / 12 个行业大类）
 uv run python -m scripts.seed_question_bank  # 初始化多行业演示题库（幂等，测试阶段用）
-uv run python -m scripts.seed_prompt_templates  # 首次初始化 Prompt 模板（幂等，3 条）
+uv run python -m scripts.seed_prompt_templates  # 首次初始化 Prompt 模板（幂等，4 条）
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 # 前端（终端 2）
@@ -49,7 +49,7 @@ API 文档：<http://127.0.0.1:8000/api/v1/docs>。
 | 基础设施 | MySQL 8.4（SQLAlchemy / Alembic / asyncmy）、Redis、Elasticsearch 7.17、OpenAI 兼容 LLM 接入、bge-m3 Embedding |
 | 规范 | Ruff + mypy + pytest + Alembic（后端）、ESLint + Prettier + vue-tsc（前端） |
 
-基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架按模块按需评估。第四阶段落地用户与权限、岗位/题库/模板配置、面试会话状态机与对话历史；第五阶段已落地标准岗位字典、简历管理（M4）、Prompt 模板与结构化简历、面试计划生成（M5），以及动态提问、智能追问与上下文窗口管理（M6）；评估与 RAG 属后续模块。
+基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架按模块按需评估。第四阶段落地用户与权限、岗位/题库/模板配置、面试会话状态机与对话历史；第五阶段已落地标准岗位字典、简历管理（M4）、Prompt 模板与结构化简历、面试计划生成（M5）、动态提问、智能追问与上下文窗口管理（M6），以及已完成会话的结构化评估（M7a）；RAG 题库参考池（M7b）属后续模块。
 
 **面试面向全行业**：标准岗位字典覆盖 12 个行业大类（含技术研发、金融财会、医疗健康、教育培训、市场营销与销售、人力资源与法务、生产制造与供应链、建筑与房地产、文化传媒与设计等）。`tech_stack` 为历史字段名，实际语义是「岗位核心能力域」——技术岗填技术栈，非技术岗填专业知识、业务流程、资质与方法论；在出题链路里只作方向边界，考察内容以候选人结构化简历为准（口径 2），不得越界到无关行业。测试阶段的演示题库同样覆盖多个行业，便于验证跨行业出题效果。
 
@@ -59,7 +59,7 @@ API 文档：<http://127.0.0.1:8000/api/v1/docs>。
 2. 基础工程搭建 ✅
 3. 基础设施准备 ✅
 4. 业务功能开发 ✅（用户与权限 / 岗位与面试配置 / 面试会话）
-5. AI Agent 能力建设 🔄（当前，模块化迭代：M4 字典与简历 / M5 模板、抽取与计划 / M6 动态提问与智能追问；评估、RAG 待后续模块）
+5. AI Agent 能力建设 🔄（当前，模块化迭代：M4 字典与简历 / M5 模板、抽取与计划 / M6 动态提问与智能追问 / M7a 结构化评估；RAG 题库参考池待后续模块）
 
 敏感配置一律通过 `.env` 提供，`.env.example` 提交、`.env` 忽略。
 

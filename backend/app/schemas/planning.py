@@ -10,30 +10,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.common import as_string_list
+
 TemplateStatus = Literal["active", "archived"]
 PlanItemStatus = Literal["pending", "done", "skipped"]
-
-
-def _as_string_list(value: object) -> object:
-    """Normalize LLM lists that may contain objects instead of plain strings."""
-    if not isinstance(value, list):
-        return value
-    normalized: list[str] = []
-    for item in value:
-        if isinstance(item, str):
-            normalized.append(item)
-        elif isinstance(item, dict):
-            picked = next(
-                (
-                    str(item[key])
-                    for key in ("name", "title", "description", "skill", "text")
-                    if key in item
-                ),
-                "",
-            )
-            if picked:
-                normalized.append(picked)
-    return normalized
 
 
 class ResumeProfileData(BaseModel):
@@ -50,7 +30,7 @@ class ResumeProfileData(BaseModel):
     @field_validator("skills", "projects", "highlights", "risks", mode="before")
     @classmethod
     def _normalize_lists(cls, value: object) -> object:
-        return _as_string_list(value)
+        return as_string_list(value)
 
     @field_validator("years_of_experience", mode="before")
     @classmethod
@@ -71,7 +51,7 @@ class PlanItemDraft(BaseModel):
     @field_validator("skill_tags", mode="before")
     @classmethod
     def _normalize_tags(cls, value: object) -> object:
-        return _as_string_list(value)
+        return as_string_list(value)
 
 
 class PlanDraft(BaseModel):

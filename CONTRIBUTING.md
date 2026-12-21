@@ -64,6 +64,7 @@ InterviewLoop/
 - LLM 输出一律经 `app/core/llm/structured.py` 做「剥围栏 → 取 JSON → Pydantic 校验 → 带反馈重试」，业务 service 不自行解析字符串；上游失败统一转 `ExternalServiceError`（502）。
 - Prompt 文本只放 `app/data/prompt_templates.json` 与版本化模板表，不硬编码在 service 里；管理员改动自增 `version`，内置 seed 不覆盖已改版本。
 - 面试面向全行业：岗位字典与出题模板不得出现技术岗专属措辞；`tech_stack` 沿用历史字段名，语义为「岗位核心能力域」，只作方向边界，考察内容以候选人结构化简历为准。
+- 评估（M7a）只评分不给题：维度必须沿用面试计划，LLM 漏项由 service 补中性项；总分取维度均值，推荐枚举由 service 校验，已结束且无候选人回答的会话不得评估。
 - 动态提问的上下文窗口由 `app/agent/context_builder.py` 统一裁剪（条数 + 字符预算），Redis 只存旁路快照，数据库为权威来源；追问深度上限与计划推进等确定性约束由 service 裁决，LLM 原始决策与最终决策分别记入 `il_interview_turns` 的 `question_type` / `decision`。
 
 ## 4. 命令入口

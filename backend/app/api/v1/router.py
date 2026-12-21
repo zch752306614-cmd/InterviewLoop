@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     auth,
     health,
+    interview_evaluations,
     interview_plans,
     interview_questions,
     interview_sessions,
@@ -32,3 +33,4 @@ api_router.include_router(resume_profiles.router, tags=["resume-profiles"])
 api_router.include_router(prompt_templates.router, tags=["prompt-templates"])
 api_router.include_router(interview_plans.router, tags=["interview-plans"])
 api_router.include_router(interview_turns.router, tags=["interview-turns"])
+api_router.include_router(interview_evaluations.router, tags=["interview-evaluations"])

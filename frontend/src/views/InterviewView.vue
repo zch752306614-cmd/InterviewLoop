@@ -11,6 +11,11 @@ import {
   type TurnType,
 } from '@/api/agent'
 import { sessionApi, type MessageRole, type SessionRead, type SessionStatus } from '@/api/session'
+import {
+  evaluationApi,
+  type EvaluationRead,
+  type Recommendation,
+} from '@/api/evaluation'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,15 +38,29 @@ const ROLE_LABELS: Record<MessageRole, string> = {
   candidate: '我',
   system: '系统',
 }
+const RECOMMENDATION_LABELS: Record<Recommendation, string> = {
+  strong_hire: '强烈推荐',
+  hire: '推荐',
+  hold: '待定',
+  no_hire: '不推荐',
+}
+const RECOMMENDATION_TAGS: Record<Recommendation, 'success' | 'primary' | 'warning' | 'danger'> = {
+  strong_hire: 'success',
+  hire: 'primary',
+  hold: 'warning',
+  no_hire: 'danger',
+}
 
 const session = ref<SessionRead | null>(null)
 const messages = ref<{ id: number; round_no: number; role: MessageRole; content: string }[]>([])
 const context = ref<ContextRead | null>(null)
 const turns = ref<InterviewTurnRead[]>([])
 const cachedContext = ref<ContextRead | null>(null)
+const evaluation = ref<EvaluationRead | null>(null)
 const lastTurn = ref<TurnResponse | null>(null)
 const answer = ref('')
 const busy = ref(false)
+const evalBusy = ref(false)
 const showAudit = ref(false)
 
 const canAnswer = computed(
@@ -54,18 +73,20 @@ const progressPercent = computed(() => {
 
 async function loadAll() {
   const id = sessionId.value
-  const [detail, history, snapshot, audit, cache] = await Promise.all([
+  const [detail, history, snapshot, audit, cache, report] = await Promise.all([
     sessionApi.get(id),
     sessionApi.listMessages(id, 1, 200),
     agentApi.context(id).catch(() => null),
     agentApi.turns(id),
     agentApi.cachedContext(id).catch(() => null),
+    evaluationApi.get(id).catch(() => null),
   ])
   session.value = detail
   messages.value = history.items
   context.value = snapshot
   turns.value = audit
   cachedContext.value = cache?.cached_context ?? null
+  evaluation.value = report
 }
 
 async function run(action: () => Promise<TurnResponse>) {
@@ -107,6 +128,18 @@ async function finishInterview() {
     await loadAll()
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '结束失败')
+  }
+}
+
+async function generateEvaluation() {
+  evalBusy.value = true
+  try {
+    evaluation.value = await evaluationApi.generate(sessionId.value)
+    ElMessage.success('评估报告已生成')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '生成评估报告失败')
+  } finally {
+    evalBusy.value = false
   }
 }
 
@@ -239,6 +272,60 @@ onMounted(() => {
           </div>
           <p v-else class="hint">共 {{ turns.length }} 条决策记录</p>
         </el-card>
+
+        <el-card shadow="never" class="side">
+          <template #header>
+            <div class="header">
+              <span>评估报告</span>
+              <el-button
+                v-if="session?.status === 'completed'"
+                link
+                type="primary"
+                size="small"
+                :loading="evalBusy"
+                @click="generateEvaluation"
+              >
+                {{ evaluation ? '重新生成' : '生成报告' }}
+              </el-button>
+            </div>
+          </template>
+          <template v-if="evaluation">
+            <div class="eval-head">
+              <span class="eval-score">{{ evaluation.overall_score.toFixed(2) }} / 5</span>
+              <el-tag size="small" :type="RECOMMENDATION_TAGS[evaluation.recommendation]">
+                {{ RECOMMENDATION_LABELS[evaluation.recommendation] }}
+              </el-tag>
+            </div>
+            <p class="line">{{ evaluation.summary }}</p>
+            <div v-for="item in evaluation.items" :key="item.id" class="eval-item">
+              <p class="line">
+                {{ item.seq }}. {{ item.dimension }} · <b>{{ item.score }}/5</b>
+              </p>
+              <el-progress :percentage="item.score * 20" :stroke-width="6" />
+              <p v-if="item.evidence" class="hint">依据：{{ item.evidence }}</p>
+              <p v-if="item.comment" class="line">{{ item.comment }}</p>
+            </div>
+            <el-divider />
+            <p class="hint">优势</p>
+            <p v-for="(item, index) in evaluation.strengths" :key="index" class="line">
+              · {{ item }}
+            </p>
+            <p class="hint">待提升</p>
+            <p v-for="(item, index) in evaluation.risks" :key="index" class="line">
+              · {{ item }}
+            </p>
+            <p class="hint eval-meta">
+              {{ evaluation.provider }} · {{ evaluation.model }} · {{ evaluation.latency_ms }} ms
+            </p>
+          </template>
+          <el-empty
+            v-else
+            :description="
+              session?.status === 'completed' ? '暂无评估报告' : '面试完成后可生成评估报告'
+            "
+            :image-size="60"
+          />
+        </el-card>
       </el-col>
     </el-row>
   </main>
@@ -364,5 +451,25 @@ onMounted(() => {
 
 .override {
   color: #e6a23c;
+}
+
+.eval-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.eval-score {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.eval-item {
+  margin: 12px 0;
+}
+
+.eval-meta {
+  margin-top: 16px;
 }
 </style>
