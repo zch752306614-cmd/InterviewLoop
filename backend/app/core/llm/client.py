@@ -47,6 +47,7 @@ async def _complete_once(
     provider: LLMProvider,
     messages: list[Message],
     max_tokens: int,
+    read_timeout: float,
 ) -> LLMResult:
     """Call a single provider and normalize the response into LLMResult."""
     extra: dict[str, Any] = {}
@@ -56,7 +57,7 @@ async def _complete_once(
     async with AsyncOpenAI(
         base_url=provider.base_url,
         api_key=provider.api_key,
-        timeout=provider.timeout,
+        timeout=read_timeout,
         max_retries=0,
     ) as client:
         started = time.perf_counter()
@@ -88,20 +89,23 @@ async def complete(
     *,
     prefer_paid: bool = False,
     max_tokens: int = 512,
+    timeout_override: float | None = None,
 ) -> LLMResult:
     """Call the first healthy provider in the tiered chain.
 
     prefer_paid=True 时倒序调用，让付费保底档优先，用于完整流程演示。
+    timeout_override 用于结构化输出等长响应场景，同时覆盖 SDK 读超时与整体超时。
     """
     chain = build_provider_chain()
     if prefer_paid:
         chain = tuple(reversed(chain))
     failures: list[str] = []
     for provider in chain:
+        timeout = timeout_override or provider.timeout
         try:
             result = await asyncio.wait_for(
-                _complete_once(provider, messages, max_tokens),
-                timeout=provider.timeout,
+                _complete_once(provider, messages, max_tokens, timeout),
+                timeout=timeout,
             )
         except Exception as exc:
             logger.warning("LLM provider %s failed, falling back: %s", provider.name, exc)

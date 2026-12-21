@@ -90,7 +90,7 @@ uv run alembic upgrade head
 
 ```bash
 uv run python -m scripts.seed_admin   # 首次初始化管理员（需 .env，不进 CI）
-uv run pytest                         # 33 项：security / 用户服务 / 配置服务 / 管理员初始化 / 状态机 / 会话服务 / API 守卫
+uv run pytest                         # 57 项：认证 / 服务层 / 状态机 / PDF / 模板 / 结构化输出 / 计划生成 / API 守卫
 ```
 
 ## 第五阶段 M4：标准岗位字典与简历管理
@@ -103,3 +103,17 @@ uv run pytest                         # 33 项：security / 用户服务 / 配�
 | 简历 | `/resumes` | 纯文本粘贴（`/text`）与 PDF 上传（`/pdf`）；PDF 只存抽取文本与文件元信息，扫描件明确拒绝 |
 
 字典用 `scripts/seed_job_catalog.py` 幂等 upsert；简历大小、页数与文本长度由 `.env` 的 `RESUME_MAX_*` 控制。历史会话在迁移 `a235bdb97c26` 中按「加可空列 → 回填占位数据 → 改 NOT NULL」处理，占位岗位为 `archived` 状态不可被选中。
+
+## 第五阶段 M5：Prompt 模板、结构化简历与面试计划
+
+| 资源 | 接口 | 说明 |
+| --- | --- | --- |
+| Prompt 模板 | `GET /prompt-templates`、`GET /{code}`、`PATCH /{code}` | 内置 2 条（`resume_extract` / `plan_generate`），管理员可改并自增版本 |
+| 结构化简历 | `GET /resumes/{id}/profile`、`POST /resumes/{id}/profile?force=` | LLM 抽取技能、项目、年限、亮点与疑点，按 resume_id 唯一缓存 |
+| 面试计划 | `GET/POST /interview-sessions/{id}/plan`、`PATCH .../plan/items/{item_id}` | 岗位 + 结构化简历生成分维度计划，逐项可标记待考察/已完成/已跳过 |
+
+链路：标准岗位（`il_job_catalog`）定边界 → 简历结构化抽取（`il_resume_profiles`）→ 版本化 Prompt 渲染 → 免费 LLM 链 → Pydantic 校验 → `il_interview_plans` + `il_interview_plan_items` 落库。计划以 `session_id` 唯一，不在会话表反向存 `plan_id`，避免循环外键；重新生成会先删除旧计划项。
+
+LLM 结构化输出统一走 `app/core/llm/structured.py`：容忍 markdown 围栏与解释文字，解析或校验失败会带错误反馈重试一次；供应商全链失败或两次不合规则返回 502。结构化调用使用 `timeout_override=25s`，覆盖默认免费档 8s 无法完成的长计划响应。模板用单次 `{{KEY}}` 替换渲染，替换值不会被二次扫描。
+
+首次启动前运行 `uv run python -m scripts.seed_prompt_templates`（幂等）；管理员改过的模板 `version > 1`，seed 不再覆盖。迁移 `4bfec8d0cae6` 建立上述 4 张表。

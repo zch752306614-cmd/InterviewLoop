@@ -15,8 +15,8 @@ InterviewLoop/
 │   │   │   └── deps.py       # 认证与权限依赖（第四阶段）
 │   │   ├── schemas/          # 请求/响应 DTO（Pydantic）
 │   │   ├── models/           # ORM 实体，统一 il_ 前缀（第四阶段建表）
-│   │   ├── services/         # 业务逻辑、泛型仓储、状态机（第四阶段）
-│   │   ├── data/             # 内置基础数据（标准岗位字典 JSON，第五阶段）
+│   │   ├── services/         # 业务逻辑、泛型仓储、状态机、LLM 编排服务（第四、五阶段）
+│   │   ├── data/             # 内置基础数据（岗位字典、Prompt 模板 JSON，第五阶段）
 │   │   └── agent/            # LLM / Agent / RAG 编排（第五阶段引入）
 │   ├── alembic/              # 数据库迁移脚本（第三阶段初始化）
 │   ├── alembic.ini           # Alembic 框架标准配置，不含凭据
@@ -61,6 +61,8 @@ InterviewLoop/
 - 新增配置集中到既有文件，不新增零散 rc 文件；唯一例外是 `alembic.ini`（Alembic 框架标准配置，且不含凭据）。
 - 表结构变更必须通过 Alembic 迁移；新实体在 `app/models/__init__.py` 集中注册，否则 autogenerate 不会发现。
 - 业务异常继承 `AppError` 由全局处理器映射状态码，Controller 不散落 try/except；事务边界由 `get_db_session` 与 service 显式提交共同保证。
+- LLM 输出一律经 `app/core/llm/structured.py` 做「剥围栏 → 取 JSON → Pydantic 校验 → 带反馈重试」，业务 service 不自行解析字符串；上游失败统一转 `ExternalServiceError`（502）。
+- Prompt 文本只放 `app/data/prompt_templates.json` 与版本化模板表，不硬编码在 service 里；管理员改动自增 `version`，内置 seed 不覆盖已改版本。
 
 ## 4. 命令入口
 
@@ -76,6 +78,7 @@ uv run mypy app                            # 类型检查
 uv run python -m scripts.check_infrastructure  # 第三阶段资源验收（需 .env）
 uv run python -m scripts.seed_admin            # 首次初始化管理员（幂等，需 .env）
 uv run python -m scripts.seed_job_catalog      # 首次初始化标准岗位字典（幂等，需 .env）
+uv run python -m scripts.seed_prompt_templates # 首次初始化 Prompt 模板（幂等，需 .env）
 uv run alembic current                     # 迁移状态（只读）
 uv run alembic revision --autogenerate -m "create xxx table"
 uv run alembic upgrade head                # 执行迁移（只管理 il_ 前缀表）

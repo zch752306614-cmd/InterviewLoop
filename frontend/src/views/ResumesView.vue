@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { UploadFile } from 'element-plus'
 
 import { resumeApi, type ResumeRead } from '@/api/resume'
+import { profileApi, type ResumeProfileRead } from '@/api/planning'
 
 const resumes = ref<ResumeRead[]>([])
 const loading = ref(false)
@@ -14,6 +15,21 @@ const textVisible = ref(false)
 const detailVisible = ref(false)
 const detailText = ref('')
 const uploading = ref(false)
+const profileVisible = ref(false)
+const profileLoading = ref(false)
+const profile = ref<ResumeProfileRead | null>(null)
+const profileResumeId = ref(0)
+const profileTitle = ref('')
+
+const profileGroups = computed(() => {
+  const data = profile.value?.profile
+  return [
+    { label: '技能栈', values: data?.skills ?? [] },
+    { label: '项目经历', values: data?.projects ?? [] },
+    { label: '可深挖亮点', values: data?.highlights ?? [] },
+    { label: '待追问疑点', values: data?.risks ?? [] },
+  ]
+})
 
 const textForm = reactive({ title: '', raw_text: '' })
 
@@ -82,6 +98,30 @@ async function remove(row: ResumeRead) {
   }
 }
 
+async function openProfile(row: ResumeRead) {
+  profileResumeId.value = row.id
+  profileTitle.value = row.title
+  profileVisible.value = true
+  profile.value = null
+  try {
+    profile.value = await profileApi.get(row.id)
+  } catch {
+    // 尚未抽取时保持空态，由「生成结构化简历」按钮触发
+  }
+}
+
+async function extractProfile(force: boolean) {
+  profileLoading.value = true
+  try {
+    profile.value = await profileApi.extract(profileResumeId.value, force)
+    ElMessage.success(force ? '已重新抽取' : '结构化抽取完成')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '抽取失败，请稍后重试')
+  } finally {
+    profileLoading.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -122,9 +162,10 @@ onMounted(load)
         <el-table-column prop="page_count" label="页数" width="80" />
         <el-table-column prop="text_length" label="文本长度" width="110" />
         <el-table-column prop="created_at" label="创建时间" width="180" />
-        <el-table-column label="操作" width="160">
+        <el-table-column label="操作" width="240">
           <template #default="{ row }">
             <el-button link type="primary" @click="showDetail(row as ResumeRead)">查看</el-button>
+            <el-button link type="primary" @click="openProfile(row as ResumeRead)">结构化</el-button>
             <el-button link type="danger" @click="remove(row as ResumeRead)">删除</el-button>
           </template>
         </el-table-column>
@@ -165,6 +206,38 @@ onMounted(load)
     <el-dialog v-model="detailVisible" title="简历正文" width="660px">
       <pre class="detail-text">{{ detailText }}</pre>
     </el-dialog>
+
+    <el-dialog v-model="profileVisible" :title="`结构化简历 · ${profileTitle}`" width="700px">
+      <template v-if="profile">
+        <el-alert type="info" :closable="false" class="notice">
+          模板 {{ profile.prompt_code }} · {{ profile.provider }} / {{ profile.model }} ·
+          {{ profile.latency_ms }} ms
+        </el-alert>
+        <p class="summary">{{ profile.profile.summary || '（无摘要）' }}</p>
+        <div class="profile-grid">
+          <div><span>经验年限</span>{{ profile.profile.years_of_experience ?? '未识别' }} 年</div>
+          <div><span>学历背景</span>{{ profile.profile.education || '未填写' }}</div>
+        </div>
+        <div v-for="group in profileGroups" :key="group.label" class="tag-group">
+          <span class="tag-label">{{ group.label }}</span>
+          <el-tag v-for="tag in group.values" :key="tag" size="small" class="tag">{{
+            tag
+          }}</el-tag>
+          <span v-if="group.values.length === 0" class="empty">无</span>
+        </div>
+      </template>
+      <el-empty v-else description="尚未做结构化抽取" :image-size="70" />
+      <template #footer>
+        <el-button @click="profileVisible = false">关闭</el-button>
+        <el-button
+          v-loading="profileLoading"
+          type="primary"
+          @click="extractProfile(profile !== null)"
+        >
+          {{ profile ? '重新抽取' : '生成结构化简历' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </main>
 </template>
 
@@ -203,5 +276,46 @@ onMounted(load)
   word-break: break-word;
   font-size: 13px;
   line-height: 1.7;
+}
+
+.summary {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.profile-grid {
+  display: flex;
+  gap: 32px;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.profile-grid span {
+  color: #909399;
+  margin-right: 8px;
+}
+
+.tag-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.tag-label {
+  width: 96px;
+  font-size: 13px;
+  color: #909399;
+}
+
+.tag {
+  margin: 2px 0;
+}
+
+.empty {
+  font-size: 13px;
+  color: #c0c4cc;
 }
 </style>

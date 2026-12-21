@@ -24,6 +24,7 @@ cp .env.example .env
 uv run alembic upgrade head   # 首次启动前建表（共享库中只管理 il_ 前缀表）
 uv run python -m scripts.seed_admin  # 首次初始化管理员（幂等，凭据在 .env）
 uv run python -m scripts.seed_job_catalog  # 首次初始化标准岗位字典（幂等，40 条）
+uv run python -m scripts.seed_prompt_templates  # 首次初始化 Prompt 模板（幂等，2 条）
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 # 前端（终端 2）
@@ -47,15 +48,15 @@ API 文档：<http://127.0.0.1:8000/api/v1/docs>。
 | 基础设施 | MySQL 8.4（SQLAlchemy / Alembic / asyncmy）、Redis、Elasticsearch 7.17、OpenAI 兼容 LLM 接入、bge-m3 Embedding |
 | 规范 | Ruff + mypy + pytest + Alembic（后端）、ESLint + Prettier + vue-tsc（前端） |
 
-基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架留到第五阶段按需评估。第四阶段已落地用户与权限、岗位/题库/模板配置、面试会话状态机与对话历史三组业务模块，AI 提问、追问、评估与 RAG 仍属第五阶段。
+基础设施按阶段逐步引入：主库复用现有 MySQL，未引入 PostgreSQL；向量检索、Agent 编排框架按模块按需评估。第四阶段落地用户与权限、岗位/题库/模板配置、面试会话状态机与对话历史；第五阶段已落地标准岗位字典、简历管理（M4）与 Prompt 模板、结构化简历、面试计划生成（M5），动态提问、智能追问、评估与 RAG 属后续模块。
 
 ## 开发阶段
 
 1. 项目初始化与仓库准备 ✅
 2. 基础工程搭建 ✅
 3. 基础设施准备 ✅
-4. 业务功能开发 ✅（当前，模块化迭代：用户与权限 / 岗位与面试配置 / 面试会话）
-5. AI Agent 能力建设
+4. 业务功能开发 ✅（用户与权限 / 岗位与面试配置 / 面试会话）
+5. AI Agent 能力建设 🔄（当前，模块化迭代：M4 字典与简历 / M5 模板、抽取与计划；动态提问、追问、评估、RAG 待后续模块）
 
 敏感配置一律通过 `.env` 提供，`.env.example` 提交、`.env` 忽略。
 

@@ -46,3 +46,9 @@ class InvalidStateError(AppError):
     """Operation is not allowed in the current state."""
 
     status_code: ClassVar[int] = 422
+
+
+class ExternalServiceError(AppError):
+    """An upstream dependency (LLM, search, etc.) failed or returned unusable data."""
+
+    status_code: ClassVar[int] = 502

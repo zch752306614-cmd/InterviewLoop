@@ -11,6 +11,7 @@ import {
   type SessionStatus,
 } from '@/api/session'
 import { catalogApi, resumeApi, type JobCatalogRead, type ResumeRead } from '@/api/resume'
+import { planApi, type PlanItemRead, type PlanItemStatus, type PlanRead } from '@/api/planning'
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
   created: '待开始',
@@ -40,6 +41,16 @@ const messages = ref<MessageRead[]>([])
 const cachedStatus = ref<string | null>(null)
 const catalogs = ref<JobCatalogRead[]>([])
 const resumes = ref<ResumeRead[]>([])
+const planVisible = ref(false)
+const planLoading = ref(false)
+const plan = ref<PlanRead | null>(null)
+const planSession = ref<SessionRead | null>(null)
+
+const ITEM_STATUS_LABELS: Record<PlanItemStatus, string> = {
+  pending: '待考察',
+  done: '已完成',
+  skipped: '已跳过',
+}
 
 const createForm = reactive({
   title: '',
@@ -138,6 +149,40 @@ async function sendMessage() {
   }
 }
 
+async function openPlan(row: SessionRead) {
+  planSession.value = row
+  planVisible.value = true
+  plan.value = null
+  try {
+    plan.value = await planApi.get(row.id)
+  } catch {
+    // 尚未生成时保持空态，由「生成面试计划」按钮触发
+  }
+}
+
+async function generatePlan() {
+  if (planSession.value === null) return
+  planLoading.value = true
+  try {
+    plan.value = await planApi.generate(planSession.value.id)
+    ElMessage.success(plan.value.items.length ? '面试计划已生成' : '计划已生成但无考察项')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '生成失败，请稍后重试')
+  } finally {
+    planLoading.value = false
+  }
+}
+
+async function setItemStatus(item: PlanItemRead, status: PlanItemStatus) {
+  if (planSession.value === null || plan.value === null) return
+  try {
+    const updated = await planApi.updateItem(planSession.value.id, item.id, status)
+    plan.value.items = plan.value.items.map((row) => (row.id === updated.id ? updated : row))
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '状态更新失败')
+  }
+}
+
 onMounted(() => {
   void load()
   void loadOptions()
@@ -169,7 +214,7 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" />
-        <el-table-column label="操作" width="320">
+        <el-table-column label="操作" width="380">
           <template #default="{ row }">
             <el-button
               v-for="target in TRANSITIONS[row.status as SessionStatus]"
@@ -180,6 +225,7 @@ onMounted(() => {
             >
               {{ STATUS_LABELS[target] }}
             </el-button>
+            <el-button link type="primary" @click="openPlan(row as SessionRead)">计划</el-button>
             <el-button link @click="openMessages(row as SessionRead)">对话</el-button>
           </template>
         </el-table-column>
@@ -257,6 +303,59 @@ onMounted(() => {
         <el-button type="primary" @click="sendMessage">发送</el-button>
       </div>
     </el-dialog>
+
+    <el-dialog
+      v-model="planVisible"
+      :title="`面试计划 · 会话 #${planSession?.id ?? ''}`"
+      width="900px"
+    >
+      <template v-if="plan">
+        <el-alert type="info" :closable="false" class="notice">
+          模板 {{ plan.prompt_code }} · {{ plan.provider }} / {{ plan.model }} ·
+          {{ plan.items.length }} 个考察维度
+        </el-alert>
+        <p class="plan-summary">{{ plan.summary || '（无摘要）' }}</p>
+        <el-table :data="plan.items" border size="small" max-height="420">
+          <el-table-column prop="seq" label="#" width="50" />
+          <el-table-column prop="dimension" label="考察维度" width="160" />
+          <el-table-column prop="target_question" label="目标问题" />
+          <el-table-column label="技能标签" width="180">
+            <template #default="{ row }">
+              <el-tag
+                v-for="tag in (row as PlanItemRead).skill_tags"
+                :key="tag"
+                size="small"
+                class="tag"
+                >{{ tag }}</el-tag
+              >
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" width="170">
+            <template #default="{ row }">
+              <el-select
+                :model-value="(row as PlanItemRead).status"
+                size="small"
+                @change="(value: PlanItemStatus) => setItemStatus(row as PlanItemRead, value)"
+              >
+                <el-option
+                  v-for="(label, value) in ITEM_STATUS_LABELS"
+                  :key="value"
+                  :label="label"
+                  :value="value"
+                />
+              </el-select>
+            </template>
+          </el-table-column>
+        </el-table>
+      </template>
+      <el-empty v-else description="尚未生成面试计划" :image-size="70" />
+      <template #footer>
+        <el-button @click="planVisible = false">关闭</el-button>
+        <el-button v-loading="planLoading" type="primary" @click="generatePlan">
+          {{ plan ? '重新生成' : '生成面试计划' }}
+        </el-button>
+      </template>
+    </el-dialog>
   </main>
 </template>
 
@@ -324,5 +423,19 @@ onMounted(() => {
 .link {
   margin-left: 8px;
   font-size: 12px;
+}
+
+.notice {
+  margin-bottom: 12px;
+}
+
+.plan-summary {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.tag {
+  margin: 2px;
 }
 </style>
