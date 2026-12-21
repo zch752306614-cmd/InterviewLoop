@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     seed_admin_email: str = ""
     seed_admin_password: SecretStr = SecretStr("")
 
+    # ---------- 简历 ----------
+    resume_max_file_size_mb: int = 5
+    resume_max_pages: int = 20
+    resume_max_text_length: int = 20000
+
     # ---------- LLM 供应商（OpenAI 兼容协议） ----------
     deepseek_api_key: SecretStr = SecretStr("")
     deepseek_base_url: str = "https://api.deepseek.com/v1"

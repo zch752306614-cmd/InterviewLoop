@@ -11,6 +11,8 @@ export interface SessionRead {
   user_id: number
   job_id: number | null
   template_id: number | null
+  resume_id: number
+  catalog_id: number
   title: string
   status: SessionStatus
   planned_question_count: number
@@ -23,7 +25,8 @@ export interface SessionRead {
 
 export interface SessionCreate {
   title: string
-  job_id?: number | null
+  resume_id: number
+  catalog_id: number
   template_id?: number | null
   planned_question_count?: number | null
 }

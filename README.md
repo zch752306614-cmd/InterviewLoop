@@ -23,6 +23,7 @@ uv sync
 cp .env.example .env
 uv run alembic upgrade head   # 首次启动前建表（共享库中只管理 il_ 前缀表）
 uv run python -m scripts.seed_admin  # 首次初始化管理员（幂等，凭据在 .env）
+uv run python -m scripts.seed_job_catalog  # 首次初始化标准岗位字典（幂等，40 条）
 uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
 # 前端（终端 2）

@@ -24,6 +24,13 @@ class InterviewSession(Base):
     template_id: Mapped[int | None] = mapped_column(
         PKType, ForeignKey("il_interview_templates.id"), nullable=True
     )
+    # M4 起为必填：没有简历与标准岗位不允许创建面试
+    resume_id: Mapped[int] = mapped_column(
+        PKType, ForeignKey("il_resumes.id"), nullable=False, index=True
+    )
+    catalog_id: Mapped[int] = mapped_column(
+        PKType, ForeignKey("il_job_catalog.id"), nullable=False, index=True
+    )
     title: Mapped[str] = mapped_column(String(128), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="created")
     planned_question_count: Mapped[int] = mapped_column(nullable=False, default=10)

@@ -10,10 +10,11 @@ MessageRole = Literal["interviewer", "candidate", "system"]
 
 
 class SessionCreate(BaseModel):
-    """Payload for starting an interview task."""
+    """Payload for starting an interview task; resume and catalog are mandatory."""
 
     title: str = Field(min_length=1, max_length=128)
-    job_id: int | None = None
+    resume_id: int = Field(gt=0)
+    catalog_id: int = Field(gt=0)
     template_id: int | None = None
     planned_question_count: int | None = Field(default=None, ge=1, le=100)
 
@@ -33,6 +34,8 @@ class SessionRead(BaseModel):
     user_id: int
     job_id: int | None
     template_id: int | None
+    resume_id: int
+    catalog_id: int
     title: str
     status: SessionStatus
     planned_question_count: int

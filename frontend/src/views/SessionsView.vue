@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
 import {
@@ -9,6 +10,7 @@ import {
   type SessionRead,
   type SessionStatus,
 } from '@/api/session'
+import { catalogApi, resumeApi, type JobCatalogRead, type ResumeRead } from '@/api/resume'
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
   created: '待开始',
@@ -36,10 +38,13 @@ const messageVisible = ref(false)
 const activeSession = ref<SessionRead | null>(null)
 const messages = ref<MessageRead[]>([])
 const cachedStatus = ref<string | null>(null)
+const catalogs = ref<JobCatalogRead[]>([])
+const resumes = ref<ResumeRead[]>([])
 
 const createForm = reactive({
   title: '',
-  jobId: '',
+  resumeId: null as number | null,
+  catalogId: null as number | null,
   templateId: '',
   questionCount: 10,
 })
@@ -50,6 +55,19 @@ const messageForm = reactive<{ role: MessageRole; content: string }>({
 
 function optionalNumber(value: string): number | null {
   return value.trim() ? Number(value) : null
+}
+
+function catalogName(id: number): string {
+  return catalogs.value.find((item) => item.id === id)?.name ?? `岗位 #${id}`
+}
+
+async function loadOptions() {
+  const [catalogResult, resumeResult] = await Promise.all([
+    catalogApi.list(),
+    resumeApi.list(1, 100),
+  ])
+  catalogs.value = catalogResult
+  resumes.value = resumeResult.items
 }
 
 async function load() {
@@ -64,10 +82,15 @@ async function load() {
 }
 
 async function createSession() {
+  if (createForm.resumeId === null || createForm.catalogId === null) {
+    ElMessage.warning('请先选择简历与面试岗位')
+    return
+  }
   try {
     await sessionApi.create({
       title: createForm.title,
-      job_id: optionalNumber(createForm.jobId),
+      resume_id: createForm.resumeId,
+      catalog_id: createForm.catalogId,
       template_id: optionalNumber(createForm.templateId),
       planned_question_count: createForm.questionCount,
     })
@@ -115,7 +138,10 @@ async function sendMessage() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadOptions()
+})
 </script>
 
 <template>
@@ -131,6 +157,9 @@ onMounted(load)
       <el-table v-loading="loading" :data="sessions" border>
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="title" label="标题" />
+        <el-table-column label="岗位" width="160">
+          <template #default="{ row }">{{ catalogName((row as SessionRead).catalog_id) }}</template>
+        </el-table-column>
         <el-table-column label="状态" width="110">
           <template #default="{ row }">{{ STATUS_LABELS[row.status as SessionStatus] }}</template>
         </el-table-column>
@@ -166,10 +195,36 @@ onMounted(load)
       />
     </el-card>
 
-    <el-dialog v-model="createVisible" title="创建面试任务" width="460px">
+    <el-dialog v-model="createVisible" title="创建面试任务" width="540px">
       <el-form :model="createForm" label-width="100px">
         <el-form-item label="标题" required><el-input v-model="createForm.title" /></el-form-item>
-        <el-form-item label="岗位 ID"><el-input v-model="createForm.jobId" /></el-form-item>
+        <el-form-item label="标准岗位" required>
+          <el-select v-model="createForm.catalogId" filterable placeholder="选择面试岗位" class="field">
+            <el-option-group
+              v-for="group in [...new Set(catalogs.map((item) => item.category_l1))]"
+              :key="group"
+              :label="group"
+            >
+              <el-option
+                v-for="item in catalogs.filter((row) => row.category_l1 === group)"
+                :key="item.id"
+                :label="`${item.category_l2} / ${item.name}`"
+                :value="item.id"
+              />
+            </el-option-group>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="简历" required>
+          <el-select v-model="createForm.resumeId" filterable placeholder="选择简历" class="field">
+            <el-option
+              v-for="item in resumes"
+              :key="item.id"
+              :label="`#${item.id} ${item.title}`"
+              :value="item.id"
+            />
+          </el-select>
+          <RouterLink to="/resumes" class="link">去上传简历</RouterLink>
+        </el-form-item>
         <el-form-item label="模板 ID"><el-input v-model="createForm.templateId" /></el-form-item>
         <el-form-item label="计划题量">
           <el-input-number v-model="createForm.questionCount" :min="1" :max="100" />
@@ -260,5 +315,14 @@ onMounted(load)
 
 .role-select {
   width: 130px;
+}
+
+.field {
+  width: 100%;
+}
+
+.link {
+  margin-left: 8px;
+  font-size: 12px;
 }
 </style>

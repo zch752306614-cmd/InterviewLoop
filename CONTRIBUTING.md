@@ -16,6 +16,7 @@ InterviewLoop/
 │   │   ├── schemas/          # 请求/响应 DTO（Pydantic）
 │   │   ├── models/           # ORM 实体，统一 il_ 前缀（第四阶段建表）
 │   │   ├── services/         # 业务逻辑、泛型仓储、状态机（第四阶段）
+│   │   ├── data/             # 内置基础数据（标准岗位字典 JSON，第五阶段）
 │   │   └── agent/            # LLM / Agent / RAG 编排（第五阶段引入）
 │   ├── alembic/              # 数据库迁移脚本（第三阶段初始化）
 │   ├── alembic.ini           # Alembic 框架标准配置，不含凭据
@@ -74,6 +75,7 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy app                            # 类型检查
 uv run python -m scripts.check_infrastructure  # 第三阶段资源验收（需 .env）
 uv run python -m scripts.seed_admin            # 首次初始化管理员（幂等，需 .env）
+uv run python -m scripts.seed_job_catalog      # 首次初始化标准岗位字典（幂等，需 .env）
 uv run alembic current                     # 迁移状态（只读）
 uv run alembic revision --autogenerate -m "create xxx table"
 uv run alembic upgrade head                # 执行迁移（只管理 il_ 前缀表）

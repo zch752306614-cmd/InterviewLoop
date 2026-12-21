@@ -17,6 +17,8 @@ from app.models import (  # noqa: E402, F401
     interview_question,
     interview_session,
     interview_template,
+    job_catalog,
     job_position,
+    resume,
     user,
 )

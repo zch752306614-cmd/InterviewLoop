@@ -9,7 +9,8 @@ from app.core.errors import ForbiddenError, InvalidStateError, NotFoundError
 from app.models.interview_message import InterviewMessage
 from app.models.interview_session import InterviewSession
 from app.schemas.session import MessageCreate, SessionCreate, SessionStatus
-from app.services.config_service import InterviewTemplateService, JobPositionService
+from app.services.config_service import InterviewTemplateService
+from app.services.resume_service import ResumeService, get_active_catalog_or_422
 from app.services.session_cache import SessionStateCache
 from app.services.session_state import SessionStateMachine
 
@@ -28,9 +29,10 @@ class InterviewSessionService:
         self._cache = cache
 
     async def create(self, payload: SessionCreate, user_id: int) -> InterviewSession:
-        """Create a session in the created state, resolving template defaults."""
-        if payload.job_id is not None:
-            await JobPositionService(self._session).get_or_404(payload.job_id)
+        """Create a session, enforcing the resume and standard position requirements."""
+        # 没有简历与标准岗位不允许面试：先校验归属与字典有效性，再落会话
+        await ResumeService(self._session).get_owned_or_404(payload.resume_id, user_id)
+        await get_active_catalog_or_422(self._session, payload.catalog_id)
         planned = payload.planned_question_count
         if payload.template_id is not None:
             template = await InterviewTemplateService(self._session).get_or_404(payload.template_id)
@@ -38,7 +40,8 @@ class InterviewSessionService:
 
         entity = InterviewSession(
             user_id=user_id,
-            job_id=payload.job_id,
+            resume_id=payload.resume_id,
+            catalog_id=payload.catalog_id,
             template_id=payload.template_id,
             title=payload.title,
             status="created",

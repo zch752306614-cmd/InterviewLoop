@@ -19,6 +19,10 @@ dependencies = [
     "pyjwt>=2.10,<3",
     "bcrypt>=4.0,<5",
     "email-validator>=2.2,<3",
+    # 第五阶段 M4：PDF 简历文本层抽取（纯 Python、BSD 许可、无系统依赖）
+    "pypdf>=5,<7",
+    # FastAPI UploadFile 需要 multipart 解析
+    "python-multipart>=0.0.20,<1",
 ]
 
 [dependency-groups]

@@ -62,7 +62,7 @@ uv run ruff format .   # 格式化
 Provider 链按成本分层：`siliconflow-chat`（免费）→ `zhipu-flash` / `zhipu-flash-legacy`（免费）→ `ollama-local`（本地）→ `deepseek`（付费保底）；触发 429/5xx、整体超时、空 content 时自动降级，`prefer_paid=True` 可倒序优先付费档。每次调用记录 provider/model/tier/latency/tokens。
 
 ```bash
-# 44 项配置：真实凭据只放 .env，.env.example 仅留占位
+# 47 项配置：真实凭据只放 .env，.env.example 仅留占位
 cp .env.example .env
 # 第三阶段资源连通性验收（需 .env 与内网可达，不进 CI）
 uv run python -m scripts.check_infrastructure
@@ -92,3 +92,14 @@ uv run alembic upgrade head
 uv run python -m scripts.seed_admin   # 首次初始化管理员（需 .env，不进 CI）
 uv run pytest                         # 33 项：security / 用户服务 / 配置服务 / 管理员初始化 / 状态机 / 会话服务 / API 守卫
 ```
+
+## 第五阶段 M4：标准岗位字典与简历管理
+
+创建面试必须同时选择一份简历与一个标准岗位，服务端做归属与字典有效性校验，避免自由填写岗位导致出题范围失控。
+
+| 资源 | 接口前缀 | 说明 |
+| --- | --- | --- |
+| 标准岗位字典 | `/job-catalog` | 系统内置 40 条、用户只读，按大类→中类→岗位三级；`app/data/job_catalog.json` 为唯一数据源 |
+| 简历 | `/resumes` | 纯文本粘贴（`/text`）与 PDF 上传（`/pdf`）；PDF 只存抽取文本与文件元信息，扫描件明确拒绝 |
+
+字典用 `scripts/seed_job_catalog.py` 幂等 upsert；简历大小、页数与文本长度由 `.env` 的 `RESUME_MAX_*` 控制。历史会话在迁移 `a235bdb97c26` 中按「加可空列 → 回填占位数据 → 改 NOT NULL」处理，占位岗位为 `archived` 状态不可被选中。
