@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Difficulty = Literal["easy", "medium", "hard"]
 ResourceStatus = Literal["active", "archived"]
+QuestionSource = Literal["manual", "demo", "llm"]
 
 
 class JobPositionCreate(BaseModel):
@@ -50,10 +51,14 @@ class InterviewQuestionCreate(BaseModel):
 
     job_id: int | None = None
     category: str = Field(default="general", max_length=64)
+    category_l1: str | None = Field(default=None, max_length=64)
+    capability_domain: str = Field(default="", max_length=255)
     question_text: str = Field(min_length=1, max_length=4000)
     difficulty: Difficulty = Field(default="medium")
     reference_answer: str = Field(default="", max_length=8000)
     tags: list[str] = Field(default_factory=list)
+    status: ResourceStatus = Field(default="active")
+    source: QuestionSource = Field(default="manual")
 
 
 class InterviewQuestionUpdate(BaseModel):
@@ -61,10 +66,14 @@ class InterviewQuestionUpdate(BaseModel):
 
     job_id: int | None = None
     category: str | None = Field(default=None, max_length=64)
+    category_l1: str | None = Field(default=None, max_length=64)
+    capability_domain: str | None = Field(default=None, max_length=255)
     question_text: str | None = Field(default=None, min_length=1, max_length=4000)
     difficulty: Difficulty | None = None
     reference_answer: str | None = Field(default=None, max_length=8000)
     tags: list[str] | None = None
+    status: ResourceStatus | None = None
+    source: QuestionSource | None = None
 
 
 class InterviewQuestionRead(BaseModel):
@@ -75,12 +84,30 @@ class InterviewQuestionRead(BaseModel):
     id: int
     job_id: int | None
     category: str
+    category_l1: str
+    capability_domain: str
     question_text: str
     difficulty: Difficulty
     reference_answer: str
     tags: list[str]
+    status: ResourceStatus
+    source: QuestionSource
     created_by: int
     created_at: datetime
+
+
+class InterviewQuestionBulkCreate(BaseModel):
+    """Batch import payload for bulk-generated questions."""
+
+    items: list[InterviewQuestionCreate] = Field(min_length=1, max_length=500)
+    source: Literal["manual", "llm"] = Field(default="llm")
+
+
+class InterviewQuestionBulkRead(BaseModel):
+    """Result of an idempotent batch import."""
+
+    created: int
+    skipped: int
 
 
 class InterviewTemplateCreate(BaseModel):

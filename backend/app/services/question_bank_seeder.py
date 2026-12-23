@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.interview_question import InterviewQuestion
 from app.models.job_position import JobPosition
+from app.services.question_hash import hash_question_text
 
 _BANK_PATH = Path(__file__).resolve().parents[1] / "data" / "question_bank_seed.json"
 Difficulty = Literal["easy", "medium", "hard"]
@@ -88,10 +89,15 @@ async def ensure_question_bank(
                 InterviewQuestion(
                     job_id=position.id,
                     category=entry.category,
+                    category_l1=entry.category,
+                    capability_domain="、".join(entry.tech_stack),
                     question_text=question.question_text,
+                    question_hash=hash_question_text(question.question_text),
                     difficulty=question.difficulty,
                     reference_answer=question.reference_answer,
                     tags=question.tags,
+                    status="active",
+                    source="demo",
                     created_by=created_by,
                 )
             )

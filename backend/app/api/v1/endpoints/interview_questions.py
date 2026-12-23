@@ -7,6 +7,8 @@ from app.api.deps import AdminUser, CurrentUser, DbSession
 from app.models.interview_question import InterviewQuestion
 from app.schemas.common import Page
 from app.schemas.config import (
+    InterviewQuestionBulkCreate,
+    InterviewQuestionBulkRead,
     InterviewQuestionCreate,
     InterviewQuestionRead,
     InterviewQuestionUpdate,
@@ -22,15 +24,24 @@ async def list_questions(
     session: DbSession,
     job_id: int | None = Query(default=None),
     category: str | None = Query(default=None, max_length=64),
+    category_l1: str | None = Query(default=None, max_length=64),
+    status: str | None = Query(default=None, max_length=16),
+    keyword: str | None = Query(default=None, max_length=200),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> Page[InterviewQuestionRead]:
-    """List questions, optionally filtered by job position or industry category."""
+    """List questions with optional job, industry, status and keyword filters."""
     conditions: list[ColumnElement[bool]] = []
     if job_id is not None:
         conditions.append(InterviewQuestion.job_id == job_id)
     if category is not None:
         conditions.append(InterviewQuestion.category == category)
+    if category_l1 is not None:
+        conditions.append(InterviewQuestion.category_l1 == category_l1)
+    if status is not None:
+        conditions.append(InterviewQuestion.status == status)
+    if keyword is not None and keyword.strip():
+        conditions.append(InterviewQuestion.question_text.contains(keyword.strip()))
     rows, total = await InterviewQuestionService(session).list_page(page, page_size, *conditions)
     return Page[InterviewQuestionRead](
         items=[InterviewQuestionRead.model_validate(row) for row in rows],
@@ -38,6 +49,19 @@ async def list_questions(
         page=page,
         page_size=page_size,
     )
+
+
+@router.post(
+    "/bulk",
+    response_model=InterviewQuestionBulkRead,
+    status_code=201,
+    summary="批量导入题目（管理员）",
+)
+async def bulk_create_questions(
+    payload: InterviewQuestionBulkCreate, admin: AdminUser, session: DbSession
+) -> InterviewQuestionBulkRead:
+    """Idempotently import a generated batch, skipping normalized duplicates."""
+    return await InterviewQuestionService(session).bulk_create(payload, admin.id)
 
 
 @router.get("/{question_id}", response_model=InterviewQuestionRead, summary="查询题目详情")

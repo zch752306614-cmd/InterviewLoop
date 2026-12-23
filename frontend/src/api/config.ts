@@ -36,10 +36,14 @@ export interface InterviewQuestion {
   id: number
   job_id: number | null
   category: string
+  category_l1: string
+  capability_domain: string
   question_text: string
   difficulty: Difficulty
   reference_answer: string
   tags: string[]
+  status: ResourceStatus
+  source: 'manual' | 'demo' | 'llm'
   created_by: number
   created_at: string
 }
@@ -47,10 +51,26 @@ export interface InterviewQuestion {
 export interface InterviewQuestionPayload {
   job_id?: number | null
   category?: string
+  category_l1?: string
+  capability_domain?: string
   question_text: string
   difficulty?: Difficulty
   reference_answer?: string
   tags?: string[]
+  status?: ResourceStatus
+  source?: 'manual' | 'demo' | 'llm'
+}
+
+export interface QuestionFilters {
+  category?: string
+  category_l1?: string
+  status?: ResourceStatus
+  keyword?: string
+}
+
+export interface QuestionBulkResult {
+  created: number
+  skipped: number
 }
 
 export interface InterviewTemplate {
@@ -89,10 +109,10 @@ export const positionApi = {
 }
 
 export const questionApi = {
-  list: (page: number, pageSize: number, category?: string) =>
+  list: (page: number, pageSize: number, filters?: QuestionFilters) =>
     request
       .get<PageResult<InterviewQuestion>>(`${BASE}/interview-questions`, {
-        params: { page, page_size: pageSize, ...(category ? { category } : {}) },
+        params: { page, page_size: pageSize, ...filters },
       })
       .then((res) => res.data),
   create: (data: InterviewQuestionPayload) =>
@@ -100,6 +120,10 @@ export const questionApi = {
   update: (id: number, data: InterviewQuestionPayload) =>
     request.patch<InterviewQuestion>(`${BASE}/interview-questions/${id}`, data).then((res) => res.data),
   remove: (id: number) => request.delete(`${BASE}/interview-questions/${id}`),
+  bulkCreate: (items: InterviewQuestionPayload[], source: 'manual' | 'llm' = 'llm') =>
+    request
+      .post<QuestionBulkResult>(`${BASE}/interview-questions/bulk`, { items, source })
+      .then((res) => res.data),
 }
 
 export const templateApi = {

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.interview_question import InterviewQuestion
 from app.models.job_position import JobPosition
 from app.services.question_bank_seeder import ensure_question_bank, load_question_bank
+from app.services.question_hash import hash_question_text
 from tests.helpers import run_with_session
 
 
@@ -49,6 +50,7 @@ def test_seed_does_not_overwrite_existing_edits() -> None:
         )
         assert first is not None
         first.question_text = "人工改写后的题目"
+        first.question_hash = hash_question_text("人工改写后的题目")
         await session.commit()
 
         _, _, changes = await ensure_question_bank(session, 1)

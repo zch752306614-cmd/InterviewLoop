@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
 from app.schemas.config import (
+    InterviewQuestionBulkCreate,
     InterviewQuestionCreate,
+    InterviewQuestionUpdate,
     InterviewTemplateCreate,
     InterviewTemplateUpdate,
     JobPositionCreate,
@@ -16,6 +18,7 @@ from app.services.config_service import (
     InterviewTemplateService,
     JobPositionService,
 )
+from app.services.question_hash import hash_question_text
 from tests.helpers import run_with_session
 
 
@@ -79,5 +82,72 @@ def test_template_crud_with_json_config() -> None:
         assert updated.config == {"mode": "mixed"}
         with pytest.raises(NotFoundError, match="面试模板不存在"):
             await service.get_or_404(999)
+
+    run_with_session(scenario)
+
+
+def test_question_dedupe_and_bulk_import() -> None:
+    async def scenario(session: AsyncSession) -> None:
+        service = InterviewQuestionService(session)
+        created = await service.create(
+            InterviewQuestionCreate(question_text="如何做估值？", category="金融财会"), 1
+        )
+        assert created.category_l1 == "金融财会"
+        assert created.status == "active" and created.source == "manual"
+        assert created.question_hash == hash_question_text("如何做估值？")
+
+        with pytest.raises(ConflictError, match="题目已存在"):
+            await service.create(
+                InterviewQuestionCreate(question_text="  如何做估值？ ", category="金融财会"), 1
+            )
+        other = await service.create(
+            InterviewQuestionCreate(question_text="如何做尽调？", category="金融财会"), 1
+        )
+        with pytest.raises(ConflictError, match="题目已存在"):
+            await service.apply_update(
+                created, InterviewQuestionUpdate(question_text=other.question_text)
+            )
+
+        result = await service.bulk_create(
+            InterviewQuestionBulkCreate(
+                source="llm",
+                items=[
+                    InterviewQuestionCreate(question_text="如何做估值？", category="金融财会"),
+                    InterviewQuestionCreate(
+                        question_text="如何做尽调？",
+                        category="金融财会",
+                        capability_domain="尽调、风控",
+                    ),
+                    InterviewQuestionCreate(question_text="如何做尽调？", category="金融财会"),
+                    InterviewQuestionCreate(question_text="如何做临床核查？", category="医疗健康"),
+                ],
+            ),
+            1,
+        )
+        assert (result.created, result.skipped) == (1, 3)
+        rows, total = await service.list_page(1, 10)
+        assert total == 3
+        assert {row.source for row in rows} == {"manual", "llm"}
+        medical, count = await service.list_page(1, 10, service.model.category_l1 == "医疗健康")
+        assert (len(medical), count) == (1, 1)
+        assert medical[0].source == "llm"
+
+        keyword_rows, kw_total = await service.list_page(
+            1, 10, service.model.question_text.contains("尽调")
+        )
+        assert (len(keyword_rows), kw_total) == (1, 1)
+
+        archived = await service.apply_update(rows[0], InterviewQuestionUpdate(status="archived"))
+        assert archived.status == "archived"
+        active_rows, active_total = await service.list_page(1, 10, service.model.status == "active")
+        assert active_total == 2 and len(active_rows) == 2
+
+        with pytest.raises(NotFoundError, match="批量题目引用的岗位不存在"):
+            await service.bulk_create(
+                InterviewQuestionBulkCreate(
+                    items=[InterviewQuestionCreate(question_text="新题", job_id=999)]
+                ),
+                1,
+            )
 
     run_with_session(scenario)

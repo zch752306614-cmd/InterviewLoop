@@ -19,10 +19,19 @@ class InterviewQuestion(Base):
         PKType, ForeignKey("il_job_positions.id"), nullable=True, index=True
     )
     category: Mapped[str] = mapped_column(String(64), nullable=False, default="general")
+    category_l1: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="general", index=True
+    )
+    capability_domain: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     question_text: Mapped[str] = mapped_column(Text, nullable=False)
+    question_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="", unique=True, index=True
+    )
     difficulty: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
     reference_answer: Mapped[str] = mapped_column(Text, nullable=False, default="")
     tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", index=True)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
     created_by: Mapped[int] = mapped_column(PKType, ForeignKey("il_users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=func.now()

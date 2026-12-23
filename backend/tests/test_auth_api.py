@@ -57,5 +57,10 @@ def test_admin_guard_rejects_candidate(client: TestClient) -> None:
         resp = client.get("/api/v1/users")
         assert resp.status_code == 403
         assert resp.json()["detail"] == "需要管理员权限"
+        bulk = client.post(
+            "/api/v1/interview-questions/bulk",
+            json={"items": [{"question_text": "新题"}]},
+        )
+        assert bulk.status_code == 403
     finally:
         app.dependency_overrides.clear()

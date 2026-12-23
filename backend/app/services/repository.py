@@ -62,9 +62,14 @@ class Repository[ModelT: Base]:
         await self._session.refresh(entity)
         return entity
 
-    async def update(self, entity: ModelT, payload: BaseModel) -> ModelT:
-        """Apply only the fields explicitly provided by the client."""
-        for key, value in payload.model_dump(exclude_unset=True).items():
+    async def update(
+        self, entity: ModelT, payload: BaseModel, *, extra: dict[str, object] | None = None
+    ) -> ModelT:
+        """Apply only the fields explicitly provided by the client, plus service extras."""
+        data = payload.model_dump(exclude_unset=True)
+        if extra:
+            data.update(extra)
+        for key, value in data.items():
             setattr(entity, key, value)
         await self._session.flush()
         await self._session.commit()
