@@ -2,11 +2,13 @@
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ConflictError, NotFoundError
 from app.models.interview_question import InterviewQuestion
 from app.models.interview_template import InterviewTemplate
 from app.models.job_position import JobPosition
+from app.rag.sync import QuestionIndexSync
 from app.schemas.config import (
     InterviewQuestionBulkCreate,
     InterviewQuestionBulkRead,
@@ -32,7 +34,9 @@ class JobPositionService(Repository[JobPosition]):
         try:
             return await self.add(payload, created_by=user_id)
         except IntegrityError as exc:
-            raise ConflictError("岗位编码已存在") from exc
+            if "UNIQUE" in str(exc).upper() or "1062" in str(exc):
+                raise ConflictError("岗位编码已存在") from exc
+            raise
 
     async def get_or_404(self, job_id: int) -> JobPosition:
         """Return the position or raise a 404 business error."""
@@ -46,6 +50,17 @@ class InterviewQuestionService(Repository[InterviewQuestion]):
     """Question bank-specific rules: job reference, text dedupe and batch import."""
 
     model = InterviewQuestion
+
+    def __init__(self, session: AsyncSession, index_sync: QuestionIndexSync | None = None) -> None:
+        """Bind to a request session and an optional vector-index synchronizer."""
+        super().__init__(session)
+        self._index_sync = index_sync
+
+    async def _sync(self, questions: list[InterviewQuestion]) -> int:
+        """Push committed question changes to the vector index when configured."""
+        if self._index_sync is None or not questions:
+            return 0
+        return await self._index_sync.upsert(questions)
 
     @staticmethod
     def _resolve_category_l1(category: str, category_l1: str | None) -> str:
@@ -64,14 +79,18 @@ class InterviewQuestionService(Repository[InterviewQuestion]):
         if await self.get_by(InterviewQuestion.question_hash == qhash) is not None:
             raise ConflictError("题目已存在")
         try:
-            return await self.add(
+            entity = await self.add(
                 payload,
                 created_by=user_id,
                 question_hash=qhash,
                 category_l1=self._resolve_category_l1(payload.category, payload.category_l1),
             )
         except IntegrityError as exc:
-            raise ConflictError("题目已存在") from exc
+            if "UNIQUE" in str(exc).upper() or "1062" in str(exc):
+                raise ConflictError("题目已存在") from exc
+            raise
+        await self._sync([entity])
+        return entity
 
     async def get_or_404(self, question_id: int) -> InterviewQuestion:
         """Return the question or raise a 404 business error."""
@@ -96,7 +115,16 @@ class InterviewQuestionService(Repository[InterviewQuestion]):
             extra["question_hash"] = qhash
         if "category_l1" in data and data["category_l1"] is None:
             extra["category_l1"] = str(data.get("category", entity.category))
-        return await super().update(entity, payload, extra=extra)
+        updated = await super().update(entity, payload, extra=extra)
+        await self._sync([updated])
+        return updated
+
+    async def delete(self, entity: InterviewQuestion) -> None:
+        """Delete the question and remove its vector, if indexing is configured."""
+        question_id = entity.id
+        await super().delete(entity)
+        if self._index_sync is not None:
+            await self._index_sync.delete([question_id])
 
     async def bulk_create(
         self, payload: InterviewQuestionBulkCreate, user_id: int
@@ -115,7 +143,7 @@ class InterviewQuestionService(Repository[InterviewQuestion]):
                 raise NotFoundError("批量题目引用的岗位不存在")
 
         existing = set((await self._session.scalars(select(InterviewQuestion.question_hash))).all())
-        created = 0
+        created_entities: list[InterviewQuestion] = []
         skipped = 0
         for item in payload.items:
             qhash = hash_question_text(item.question_text)
@@ -123,27 +151,30 @@ class InterviewQuestionService(Repository[InterviewQuestion]):
                 skipped += 1
                 continue
             existing.add(qhash)
-            self._session.add(
-                InterviewQuestion(
-                    job_id=item.job_id,
-                    category=item.category,
-                    category_l1=self._resolve_category_l1(item.category, item.category_l1),
-                    capability_domain=item.capability_domain,
-                    question_text=item.question_text,
-                    question_hash=qhash,
-                    difficulty=item.difficulty,
-                    reference_answer=item.reference_answer,
-                    tags=item.tags,
-                    status=item.status,
-                    source=payload.source,
-                    created_by=user_id,
-                )
+            entity = InterviewQuestion(
+                job_id=item.job_id,
+                category=item.category,
+                category_l1=self._resolve_category_l1(item.category, item.category_l1),
+                capability_domain=item.capability_domain,
+                question_text=item.question_text,
+                question_hash=qhash,
+                difficulty=item.difficulty,
+                reference_answer=item.reference_answer,
+                tags=item.tags,
+                status=item.status,
+                source=payload.source,
+                created_by=user_id,
             )
-            created += 1
-        if created:
+            self._session.add(entity)
+            created_entities.append(entity)
+        if created_entities:
             await self._session.flush()
             await self._session.commit()
-        return InterviewQuestionBulkRead(created=created, skipped=skipped)
+        return InterviewQuestionBulkRead(
+            created=len(created_entities),
+            skipped=skipped,
+            synced=await self._sync(created_entities),
+        )
 
 
 class InterviewTemplateService(Repository[InterviewTemplate]):

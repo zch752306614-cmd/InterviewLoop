@@ -108,6 +108,7 @@ class InterviewQuestionBulkRead(BaseModel):
 
     created: int
     skipped: int
+    synced: int = 0
 
 
 class InterviewTemplateCreate(BaseModel):

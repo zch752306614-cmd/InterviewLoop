@@ -213,7 +213,9 @@ async function submitBulk() {
       return
     }
     const result = await questionApi.bulkCreate(parsed as InterviewQuestionPayload[])
-    ElMessage.success(`新增 ${result.created} 道，跳过重复 ${result.skipped} 道`)
+    ElMessage.success(
+      `新增 ${result.created} 道，跳过重复 ${result.skipped} 道，向量同步 ${result.synced} 道`
+    )
     bulkVisible.value = false
     bulkJson.value = ''
     await load()

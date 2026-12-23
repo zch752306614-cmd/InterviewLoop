@@ -71,6 +71,7 @@ export interface QuestionFilters {
 export interface QuestionBulkResult {
   created: number
   skipped: number
+  synced: number
 }
 
 export interface InterviewTemplate {

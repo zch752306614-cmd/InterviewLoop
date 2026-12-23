@@ -22,7 +22,7 @@ def get_es_client() -> Elasticsearch:
             settings.elasticsearch_username,
             settings.elasticsearch_password.get_secret_value(),
         ),
-        timeout=10,
+        timeout=30,
         max_retries=2,
     )
 
