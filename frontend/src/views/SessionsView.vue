@@ -240,6 +240,16 @@ onMounted(() => {
             >
               报告
             </el-button>
+            <el-button
+              v-if="row.candidate_key"
+              link
+              type="info"
+              @click="
+                router.push({ path: '/comparison', query: { candidate_key: row.candidate_key } })
+              "
+            >
+              对比
+            </el-button>
           </template>
         </el-table-column>
       </el-table>

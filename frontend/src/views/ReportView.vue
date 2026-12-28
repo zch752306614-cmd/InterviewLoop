@@ -96,6 +96,19 @@ onMounted(() => {
         <el-button size="small" @click="download('markdown')">导出 Markdown</el-button>
         <el-button size="small" @click="download('json')">导出 JSON</el-button>
         <el-button size="small" @click="printReport">打印</el-button>
+        <el-button
+          v-if="report?.candidate_key"
+          size="small"
+          type="primary"
+          @click="
+            router.push({
+              path: '/comparison',
+              query: { candidate_key: report.candidate_key },
+            })
+          "
+        >
+          候选人对比
+        </el-button>
       </template>
     </el-page-header>
 

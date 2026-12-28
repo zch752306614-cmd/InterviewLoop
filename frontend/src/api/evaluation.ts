@@ -56,6 +56,7 @@ export interface ReferenceQuestionRead {
 
 export interface EvaluationReportRead {
   session_id: number
+  candidate_key: string | null
   title: string
   status: string
   created_at: string

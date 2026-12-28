@@ -31,6 +31,8 @@ class InterviewSession(Base):
     catalog_id: Mapped[int] = mapped_column(
         PKType, ForeignKey("il_job_catalog.id"), nullable=False, index=True
     )
+    # M9b 跨会话对比身份：来自简历姓名+邮箱归一化哈希，缺失时按 resume_id 弱匹配
+    candidate_key: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(128), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="created")
     planned_question_count: Mapped[int] = mapped_column(nullable=False, default=10)

@@ -4,6 +4,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     auth,
+    candidate_comparison,
     health,
     interview_evaluations,
     interview_plans,
@@ -36,3 +37,4 @@ api_router.include_router(interview_plans.router, tags=["interview-plans"])
 api_router.include_router(interview_turns.router, tags=["interview-turns"])
 api_router.include_router(interview_evaluations.router, tags=["interview-evaluations"])
 api_router.include_router(rag.router, tags=["rag"])
+api_router.include_router(candidate_comparison.router, tags=["candidate-comparison"])

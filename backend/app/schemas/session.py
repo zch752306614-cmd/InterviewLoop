@@ -36,6 +36,7 @@ class SessionRead(BaseModel):
     template_id: int | None
     resume_id: int
     catalog_id: int
+    candidate_key: str | None
     title: str
     status: SessionStatus
     planned_question_count: int

@@ -167,6 +167,7 @@ class EvaluationReportService:
         references = await self._collect_references(session_id, user_id)
         return EvaluationReportRead(
             session_id=session_id,
+            candidate_key=entity.candidate_key,
             title=entity.title,
             status=entity.status,
             created_at=evaluation.created_at,

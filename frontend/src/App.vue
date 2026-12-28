@@ -28,6 +28,7 @@ onMounted(() => store.loadCurrentUser())
         <RouterLink to="/resumes">简历</RouterLink>
         <RouterLink to="/prompts">模板</RouterLink>
         <RouterLink to="/sessions">面试</RouterLink>
+        <RouterLink to="/comparison">对比</RouterLink>
         <template v-if="store.isLoggedIn">
           <span class="username">{{ displayName }}</span>
           <el-button link type="primary" @click="logout">退出</el-button>

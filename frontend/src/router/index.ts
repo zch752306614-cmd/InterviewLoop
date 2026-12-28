@@ -41,6 +41,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/comparison',
+      name: 'comparison',
+      component: () => import('../views/ComparisonView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/prompts',
       name: 'prompts',
       component: () => import('../views/PromptsView.vue'),

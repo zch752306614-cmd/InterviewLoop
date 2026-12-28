@@ -13,6 +13,7 @@ export interface SessionRead {
   template_id: number | null
   resume_id: number
   catalog_id: number
+  candidate_key: string | null
   title: string
   status: SessionStatus
   planned_question_count: number

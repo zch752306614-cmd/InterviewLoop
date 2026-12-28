@@ -9,6 +9,7 @@ from app.core.errors import ForbiddenError, InvalidStateError, NotFoundError
 from app.models.interview_message import InterviewMessage
 from app.models.interview_session import InterviewSession
 from app.schemas.session import MessageCreate, SessionCreate, SessionStatus
+from app.services.candidate_key import candidate_key_for_resume
 from app.services.config_service import InterviewTemplateService
 from app.services.resume_service import ResumeService, get_active_catalog_or_422
 from app.services.session_cache import SessionStateCache
@@ -31,7 +32,7 @@ class InterviewSessionService:
     async def create(self, payload: SessionCreate, user_id: int) -> InterviewSession:
         """Create a session, enforcing the resume and standard position requirements."""
         # 没有简历与标准岗位不允许面试：先校验归属与字典有效性，再落会话
-        await ResumeService(self._session).get_owned_or_404(payload.resume_id, user_id)
+        resume = await ResumeService(self._session).get_owned_or_404(payload.resume_id, user_id)
         await get_active_catalog_or_422(self._session, payload.catalog_id)
         planned = payload.planned_question_count
         if payload.template_id is not None:
@@ -42,6 +43,7 @@ class InterviewSessionService:
             user_id=user_id,
             resume_id=payload.resume_id,
             catalog_id=payload.catalog_id,
+            candidate_key=candidate_key_for_resume(resume.raw_text, resume.id),
             template_id=payload.template_id,
             title=payload.title,
             status="created",

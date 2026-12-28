@@ -30,6 +30,7 @@ class EvaluationReportRead(BaseModel):
     """Everything needed to review and export one finished interview."""
 
     session_id: int
+    candidate_key: str | None
     title: str
     status: str
     created_at: datetime
