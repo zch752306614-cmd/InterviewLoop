@@ -71,7 +71,7 @@ InterviewLoop/
 
 ## 4. 命令入口
 
-前置：前端需 **Node ^22.18.0 || >=24.12.0 + npm 10+**，版本以根 `.nvmrc`（`22.20.0`）为准；nvm-windows 用户先执行 `nvm use 22.20.0`。`frontend/.npmrc` 的 `engine-strict=true` 会在版本不符时于 `npm install` 阶段直接报错。
+前置：前端需 **Node ^22.23.4 || ^24.15.0 || >=26.0.0 + npm 10+**，版本以根 `.nvmrc`（`22.23.4`）为准；nvm-windows 用户先执行 `nvm install 22.23.4` 再 `nvm use 22.23.4`。`frontend/.npmrc` 的 `engine-strict=true` 会在版本不符时于 `npm install` 阶段直接报错。
 
 ```bash
 # 后端（在 backend/ 下）

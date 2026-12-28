@@ -14,7 +14,7 @@ InterviewLoop/
 
 ## 快速启动
 
-前置条件：后端 Python 3.12 + uv；前端 **Node ≥22.18 + npm 10**（版本以根 [`.nvmrc`](.nvmrc) 的 `22.20.0` 为准，nvm-windows 用户先执行 `nvm use 22.20.0`）。
+前置条件：后端 Python 3.12 + uv；前端 **Node ^22.23.4 || ^24.15.0 || >=26.0.0 + npm 10**（版本以根 [`.nvmrc`](.nvmrc) 的 `22.23.4` 为准，nvm-windows 用户先执行 `nvm install 22.23.4` 再 `nvm use 22.23.4`）。
 
 ```bash
 # 后端（终端 1）
