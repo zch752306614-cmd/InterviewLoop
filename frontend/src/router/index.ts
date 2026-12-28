@@ -35,6 +35,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/report/:id',
+      name: 'report',
+      component: () => import('../views/ReportView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/prompts',
       name: 'prompts',
       component: () => import('../views/PromptsView.vue'),

@@ -4,13 +4,18 @@ LLM 输出 schema 给全部字段默认值并容忍常见脏格式（"4/5"、"�
 确定性约束（维度以计划为准、总分取均值、枚举校验）全部留在 service 层。
 """
 
+from __future__ import annotations
+
 import re
 from datetime import datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.common import as_string_list
+
+if TYPE_CHECKING:
+    from app.models.interview_evaluation import InterviewEvaluation, InterviewEvaluationItem
 
 Recommendation = Literal["strong_hire", "hire", "hold", "no_hire"]
 
@@ -117,3 +122,27 @@ class EvaluationRead(BaseModel):
     status: str
     created_at: datetime
     items: list[EvaluationItemRead]
+
+
+def evaluation_to_read(
+    evaluation: InterviewEvaluation, items: list[InterviewEvaluationItem]
+) -> EvaluationRead:
+    """Assemble the evaluation DTO from ORM entities without coupling to API layers."""
+    return EvaluationRead(
+        id=evaluation.id,
+        session_id=evaluation.session_id,
+        resume_id=evaluation.resume_id,
+        catalog_id=evaluation.catalog_id,
+        prompt_code=evaluation.prompt_code,
+        provider=evaluation.provider,
+        model=evaluation.model,
+        latency_ms=evaluation.latency_ms,
+        overall_score=evaluation.overall_score,
+        recommendation=evaluation.recommendation,  # type: ignore[arg-type]
+        summary=evaluation.summary,
+        strengths=evaluation.strengths,
+        risks=evaluation.risks,
+        status=evaluation.status,
+        created_at=evaluation.created_at,
+        items=[EvaluationItemRead.model_validate(item) for item in items],
+    )

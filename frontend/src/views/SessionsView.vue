@@ -216,7 +216,7 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" />
-        <el-table-column label="操作" width="450">
+        <el-table-column label="操作" width="520">
           <template #default="{ row }">
             <el-button link type="success" @click="router.push(`/interview/${(row as SessionRead).id}`)">
               进入面试
@@ -232,6 +232,14 @@ onMounted(() => {
             </el-button>
             <el-button link type="primary" @click="openPlan(row as SessionRead)">计划</el-button>
             <el-button link @click="openMessages(row as SessionRead)">对话</el-button>
+            <el-button
+              v-if="row.status === 'completed'"
+              link
+              type="warning"
+              @click="router.push(`/report/${(row as SessionRead).id}`)"
+            >
+              报告
+            </el-button>
           </template>
         </el-table-column>
       </el-table>

@@ -1,7 +1,8 @@
-/** 第五阶段 M7a 接口：已完成会话的评估报告。 */
+/** 第五阶段 M7a 评估接口 + 第六阶段 M9a 完整报告与导出。 */
 import request from './request'
 
 export type Recommendation = 'strong_hire' | 'hire' | 'hold' | 'no_hire'
+export type ReportFormat = 'markdown' | 'json'
 
 export interface EvaluationItemRead {
   id: number
@@ -32,6 +33,45 @@ export interface EvaluationRead {
   items: EvaluationItemRead[]
 }
 
+export interface ReportRoundRead {
+  round_no: number
+  question: string
+  answer: string
+  decision: string | null
+  question_type: string | null
+  followup_depth: number
+  reason: string
+  answer_assessment: string
+  provider: string
+  latency_ms: number
+}
+
+export interface ReferenceQuestionRead {
+  question_id: number
+  question_text: string
+  category: string
+  difficulty: string
+  score: number
+}
+
+export interface EvaluationReportRead {
+  session_id: number
+  title: string
+  status: string
+  created_at: string
+  ended_at: string | null
+  position_name: string
+  category_l1: string
+  category_l2: string
+  capability_domain: string[]
+  resume_title: string
+  evaluation: EvaluationRead
+  rounds: ReportRoundRead[]
+  reference_questions: ReferenceQuestionRead[]
+  reference_degraded: boolean
+  reference_reranked: boolean
+}
+
 export const evaluationApi = {
   get: (sessionId: number) =>
     request
@@ -41,4 +81,20 @@ export const evaluationApi = {
     request
       .post<EvaluationRead>(`/v1/interview-sessions/${sessionId}/evaluation`)
       .then((res) => res.data),
+  report: (sessionId: number) =>
+    request
+      .get<EvaluationReportRead>(`/v1/interview-sessions/${sessionId}/evaluation/report`)
+      .then((res) => res.data),
+  exportReport: async (sessionId: number, format: ReportFormat) => {
+    const res = await request.get<Blob>(
+      `/v1/interview-sessions/${sessionId}/evaluation/export`,
+      { params: { format }, responseType: 'blob' },
+    )
+    const url = URL.createObjectURL(res.data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `interview-report-${sessionId}.${format === 'json' ? 'json' : 'md'}`
+    link.click()
+    URL.revokeObjectURL(url)
+  },
 }

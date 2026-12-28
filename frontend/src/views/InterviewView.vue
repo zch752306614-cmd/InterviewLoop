@@ -302,6 +302,15 @@ onMounted(() => {
             <div class="header">
               <span>评估报告</span>
               <el-button
+                v-if="evaluation"
+                link
+                type="warning"
+                size="small"
+                @click="router.push(`/report/${sessionId}`)"
+              >
+                完整报告
+              </el-button>
+              <el-button
                 v-if="session?.status === 'completed'"
                 link
                 type="primary"

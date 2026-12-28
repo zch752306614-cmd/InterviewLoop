@@ -1,44 +1,24 @@
-"""Interview evaluation endpoints: read and generate the finished-session report."""
+"""Interview evaluation endpoints: read, generate, review and export the report."""
 
-from fastapi import APIRouter
+import json
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response
 
 from app.api.deps import CurrentUser, DbSession
-from app.models.interview_evaluation import InterviewEvaluation, InterviewEvaluationItem
-from app.schemas.evaluation import EvaluationItemRead, EvaluationRead
+from app.schemas.evaluation import EvaluationRead, evaluation_to_read
+from app.schemas.report import EvaluationReportRead, ReportFormat
 from app.services.evaluation_service import InterviewEvaluationService
+from app.services.report_service import EvaluationReportService, render_report_markdown
 
 router = APIRouter(prefix="/interview-sessions")
-
-
-def _to_read(
-    evaluation: InterviewEvaluation, items: list[InterviewEvaluationItem]
-) -> EvaluationRead:
-    """Assemble the evaluation DTO with ordered dimension items."""
-    return EvaluationRead(
-        id=evaluation.id,
-        session_id=evaluation.session_id,
-        resume_id=evaluation.resume_id,
-        catalog_id=evaluation.catalog_id,
-        prompt_code=evaluation.prompt_code,
-        provider=evaluation.provider,
-        model=evaluation.model,
-        latency_ms=evaluation.latency_ms,
-        overall_score=evaluation.overall_score,
-        recommendation=evaluation.recommendation,  # type: ignore[arg-type]
-        summary=evaluation.summary,
-        strengths=evaluation.strengths,
-        risks=evaluation.risks,
-        status=evaluation.status,
-        created_at=evaluation.created_at,
-        items=[EvaluationItemRead.model_validate(item) for item in items],
-    )
 
 
 @router.get("/{session_id}/evaluation", response_model=EvaluationRead, summary="查询评估报告")
 async def get_evaluation(session_id: int, user: CurrentUser, session: DbSession) -> EvaluationRead:
     """Return the generated evaluation, or 404 when it does not exist yet."""
     evaluation, items = await InterviewEvaluationService(session).get(session_id, user.id)
-    return _to_read(evaluation, items)
+    return evaluation_to_read(evaluation, items)
 
 
 @router.post(
@@ -49,4 +29,40 @@ async def generate_evaluation(
 ) -> EvaluationRead:
     """Score the finished transcript against the planned dimensions."""
     evaluation, items = await InterviewEvaluationService(session).generate(session_id, user.id)
-    return _to_read(evaluation, items)
+    return evaluation_to_read(evaluation, items)
+
+
+@router.get(
+    "/{session_id}/evaluation/report",
+    response_model=EvaluationReportRead,
+    summary="查看完整评估报告",
+)
+async def get_evaluation_report(
+    session_id: int, user: CurrentUser, session: DbSession
+) -> EvaluationReportRead:
+    """Return dimension scores, per-round evidence and reference hits in one payload."""
+    return await EvaluationReportService(session).build(session_id, user.id)
+
+
+@router.get("/{session_id}/evaluation/export", summary="导出评估报告（Markdown / JSON）")
+async def export_evaluation_report(
+    session_id: int,
+    user: CurrentUser,
+    session: DbSession,
+    export_format: Annotated[ReportFormat, Query(alias="format")] = "markdown",
+) -> Response:
+    """Download the complete report as a UTF-8 Markdown or JSON attachment."""
+    report = await EvaluationReportService(session).build(session_id, user.id)
+    if export_format == "json":
+        content = json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2)
+        disposition = f'attachment; filename="interview-report-{session_id}.json"'
+        return Response(
+            content=content,
+            media_type="application/json; charset=utf-8",
+            headers={"Content-Disposition": disposition},
+        )
+    return Response(
+        content=render_report_markdown(report),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="interview-report-{session_id}.md"'},
+    )
