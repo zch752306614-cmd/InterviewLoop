@@ -57,12 +57,23 @@ export interface InterviewTurnRead {
   created_at: string
 }
 
+/** 出题与追问会经过 RAG + LLM 决策链，独立于默认 10s 超时避免误判断线。 */
+export const AGENT_REQUEST_TIMEOUT_MS = 90000
+
 export const agentApi = {
   start: (sessionId: number) =>
-    request.post<TurnResponse>(`/v1/interview-sessions/${sessionId}/turns/start`).then((res) => res.data),
+    request
+      .post<TurnResponse>(
+        `/v1/interview-sessions/${sessionId}/turns/start`,
+        undefined,
+        { timeout: AGENT_REQUEST_TIMEOUT_MS },
+      )
+      .then((res) => res.data),
   answer: (sessionId: number, content: string) =>
     request
-      .post<TurnResponse>(`/v1/interview-sessions/${sessionId}/turns/answer`, { content })
+      .post<TurnResponse>(`/v1/interview-sessions/${sessionId}/turns/answer`, { content }, {
+        timeout: AGENT_REQUEST_TIMEOUT_MS,
+      })
       .then((res) => res.data),
   context: (sessionId: number) =>
     request.get<ContextRead>(`/v1/interview-sessions/${sessionId}/context`).then((res) => res.data),

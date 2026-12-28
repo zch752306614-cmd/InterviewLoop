@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
@@ -17,10 +17,22 @@ import {
   type Recommendation,
 } from '@/api/evaluation'
 import { ragApi, type ReferencePreview } from '@/api/rag'
+import { useInterviewDraft } from '@/composables/useInterviewDraft'
+import { useInterviewTimer } from '@/composables/useInterviewTimer'
+import { useTypewriter } from '@/composables/useTypewriter'
+import { useUserStore } from '@/stores/user'
+import { draftStorageKey, formatClockTime } from '@/utils/interviewTiming'
+
+type ChatMessage = { id: number; round_no: number; role: MessageRole; content: string }
+type PendingAction = { kind: 'start' } | { kind: 'answer'; content: string }
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const sessionId = computed(() => Number(route.params.id))
+const draftKey = computed(() =>
+  userStore.currentUser ? draftStorageKey(userStore.currentUser.id, sessionId.value) : '',
+)
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
   created: '待开始',
@@ -53,17 +65,28 @@ const RECOMMENDATION_TAGS: Record<Recommendation, 'success' | 'primary' | 'warni
 }
 
 const session = ref<SessionRead | null>(null)
-const messages = ref<{ id: number; round_no: number; role: MessageRole; content: string }[]>([])
+const messages = ref<ChatMessage[]>([])
 const context = ref<ContextRead | null>(null)
 const turns = ref<InterviewTurnRead[]>([])
 const cachedContext = ref<ContextRead | null>(null)
 const references = ref<ReferencePreview | null>(null)
 const evaluation = ref<EvaluationRead | null>(null)
 const lastTurn = ref<TurnResponse | null>(null)
-const answer = ref('')
 const busy = ref(false)
 const evalBusy = ref(false)
 const showAudit = ref(false)
+const loadError = ref<string | null>(null)
+const submitError = ref<string | null>(null)
+const pendingAction = ref<PendingAction | null>(null)
+const reconnecting = ref(false)
+const online = ref(navigator.onLine)
+
+const { draft: answer, savedAt: draftSavedAt, clear: clearDraft } = useInterviewDraft(draftKey)
+const { elapsedLabel, running: timingRunning } = useInterviewTimer(session)
+const typewriter = useTypewriter()
+const seenMessageId = shallowRef(0)
+const typingMessageId = shallowRef<number | null>(null)
+let initialized = false
 
 const canAnswer = computed(
   () => session.value?.status === 'in_progress' && messages.value.length > 0,
@@ -72,6 +95,18 @@ const progressPercent = computed(() => {
   if (context.value === null || context.value.question_count === 0) return 0
   return Math.round((context.value.done_count / context.value.question_count) * 100)
 })
+
+function messageContent(message: ChatMessage): string {
+  return message.id === typingMessageId.value ? typewriter.displayed.value : message.content
+}
+
+function revealLatestMessage() {
+  const latest = [...messages.value].reverse().find((item) => item.role === 'interviewer')
+  if (!latest || latest.id <= seenMessageId.value) return
+  seenMessageId.value = latest.id
+  typingMessageId.value = latest.id
+  typewriter.play(latest.content)
+}
 
 async function loadAll() {
   const id = sessionId.value
@@ -91,37 +126,94 @@ async function loadAll() {
   cachedContext.value = cache?.cached_context ?? null
   evaluation.value = report
   references.value = refs
+  loadError.value = null
+
+  // 首次进入按 session_id 恢复历史，不重播历史消息；仅新产生的提问启用打字机。
+  if (!initialized) {
+    seenMessageId.value = history.items.reduce((max, item) => Math.max(max, item.id), 0)
+    initialized = true
+    return
+  }
+  revealLatestMessage()
 }
 
-async function run(action: () => Promise<TurnResponse>) {
+async function syncAfterInterrupt() {
+  reconnecting.value = true
+  try {
+    await loadAll()
+    const pending = pendingAction.value
+    const latest = messages.value[messages.value.length - 1]
+    if (
+      pending?.kind === 'answer' &&
+      latest?.role === 'candidate' &&
+      latest.content === pending.content
+    ) {
+      clearDraft()
+      pendingAction.value = null
+      submitError.value = null
+      ElMessage.success('已与服务端同步，本次回答已送达')
+    } else {
+      ElMessage.success('已重新同步会话状态')
+    }
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '重新同步失败')
+  } finally {
+    reconnecting.value = false
+  }
+}
+
+async function run(action: () => Promise<TurnResponse>, pending: PendingAction | null = null) {
+  typewriter.skip()
   busy.value = true
+  submitError.value = null
+  pendingAction.value = pending
   try {
     lastTurn.value = await action()
-    answer.value = ''
+    clearDraft()
+    pendingAction.value = null
     await loadAll()
     if (lastTurn.value.finished) ElMessage.info('考察已完成，可以结束会话')
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : '操作失败')
+    const reason = e instanceof Error ? e.message : '未知错误'
+    submitError.value =
+      pending?.kind === 'answer'
+        ? `${reason}。回答草稿已保留，可重新同步或重试提交。`
+        : `${reason}。可重新同步或重试本次操作。`
+    ElMessage.error('请求失败，会话状态未变化')
   } finally {
     busy.value = false
+  }
+}
+
+function retryPending() {
+  const pending = pendingAction.value
+  if (!pending) return
+  if (pending.kind === 'start') {
+    void run(() => agentApi.start(sessionId.value), pending)
+  } else {
+    void run(() => agentApi.answer(sessionId.value, pending.content), pending)
   }
 }
 
 async function setupInterview() {
   if (session.value === null) return
   if (session.value.status === 'created') {
-    await sessionApi.transition(session.value.id, 'in_progress')
-    await loadAll()
-    ElMessage.success('会话已开始')
+    try {
+      await sessionApi.transition(session.value.id, 'in_progress')
+      await loadAll()
+      ElMessage.success('会话已开始')
+    } catch (e) {
+      submitError.value = e instanceof Error ? e.message : '开始会话失败'
+    }
     return
   }
-  await run(() => agentApi.start(sessionId.value))
+  await run(() => agentApi.start(sessionId.value), { kind: 'start' })
 }
 
 function submitAnswer() {
   const content = answer.value.trim()
   if (!content) return
-  void run(() => agentApi.answer(sessionId.value, content))
+  void run(() => agentApi.answer(sessionId.value, content), { kind: 'answer', content })
 }
 
 async function finishInterview() {
@@ -147,10 +239,41 @@ async function generateEvaluation() {
   }
 }
 
+function handleOnline() {
+  online.value = true
+  void syncAfterInterrupt()
+}
+
+function handleOffline() {
+  online.value = false
+}
+
+watch(
+  sessionId,
+  () => {
+    initialized = false
+    typewriter.reset()
+    typingMessageId.value = null
+    seenMessageId.value = 0
+    loadError.value = null
+    submitError.value = null
+    pendingAction.value = null
+    void loadAll().catch((e: unknown) => {
+      loadError.value = e instanceof Error ? e.message : '加载面试数据失败'
+      ElMessage.error(loadError.value)
+    })
+  },
+  { immediate: true },
+)
+
 onMounted(() => {
-  void loadAll().catch((e: unknown) => {
-    ElMessage.error(e instanceof Error ? e.message : '加载面试数据失败')
-  })
+  window.addEventListener('online', handleOnline)
+  window.addEventListener('offline', handleOffline)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('online', handleOnline)
+  window.removeEventListener('offline', handleOffline)
 })
 </script>
 
@@ -162,8 +285,53 @@ onMounted(() => {
         <el-tag v-if="session" size="small" class="status">
           {{ STATUS_LABELS[session.status] }}
         </el-tag>
+        <span v-if="session" class="timer" :class="{ active: timingRunning }">
+          用时 {{ elapsedLabel }}
+        </span>
       </template>
     </el-page-header>
+
+    <el-alert
+      v-if="!online"
+      class="banner"
+      type="warning"
+      show-icon
+      :closable="false"
+      title="网络已断开，回答草稿会自动保存，恢复后可继续面试"
+    />
+    <el-alert
+      v-if="loadError"
+      class="banner"
+      type="error"
+      show-icon
+      :closable="false"
+      :title="`加载失败：${loadError}`"
+    >
+      <template #default>
+        <el-button size="small" type="primary" :loading="reconnecting" @click="syncAfterInterrupt">
+          重新连接
+        </el-button>
+      </template>
+    </el-alert>
+    <el-alert
+      v-if="submitError"
+      class="banner"
+      type="error"
+      show-icon
+      :closable="false"
+      :title="submitError"
+    >
+      <template #default>
+        <div class="banner-actions">
+          <el-button size="small" :loading="reconnecting" @click="syncAfterInterrupt">
+            重新同步
+          </el-button>
+          <el-button v-if="pendingAction" size="small" type="primary" @click="retryPending">
+            重试上次提交
+          </el-button>
+        </div>
+      </template>
+    </el-alert>
 
     <el-row :gutter="16" class="layout">
       <el-col :span="16">
@@ -171,7 +339,18 @@ onMounted(() => {
           <template #header>
             <div class="header">
               <span>对话</span>
-              <span class="hint">第 {{ session?.current_round ?? 0 }} 轮</span>
+              <div class="header-right">
+                <el-button
+                  v-if="typewriter.playing"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="typewriter.skip()"
+                >
+                  跳过动画
+                </el-button>
+                <span class="hint">第 {{ session?.current_round ?? 0 }} 轮</span>
+              </div>
             </div>
           </template>
 
@@ -183,9 +362,26 @@ onMounted(() => {
               :class="message.role === 'candidate' ? 'mine' : 'other'"
             >
               <span class="meta">{{ ROLE_LABELS[message.role] }} · 第 {{ message.round_no }} 轮</span>
-              <p>{{ message.content }}</p>
+              <p>
+                {{ messageContent(message) }}
+                <span
+                  v-if="message.id === typingMessageId && typewriter.playing"
+                  class="caret"
+                />
+              </p>
             </div>
-            <el-empty v-if="messages.length === 0" description="尚未开始提问" :image-size="70" />
+            <div v-if="busy" class="message other thinking">
+              <span class="meta">{{ ROLE_LABELS.interviewer }} · 正在思考</span>
+              <p class="thinking-bubble">
+                <span class="dots"><i class="dot" /><i class="dot" /><i class="dot" /></span>
+                {{ pendingAction?.kind === 'answer' ? '正在评估回答并决定下一步提问…' : '正在生成面试问题…' }}
+              </p>
+            </div>
+            <el-empty
+              v-if="messages.length === 0 && !busy && !loadError"
+              description="尚未开始提问"
+              :image-size="70"
+            />
           </div>
 
           <div v-if="lastTurn" class="decision">
@@ -221,6 +417,9 @@ onMounted(() => {
               >
                 完成面试
               </el-button>
+              <span v-if="draftSavedAt" class="hint draft-hint">
+                草稿已自动保存 {{ formatClockTime(draftSavedAt) }}
+              </span>
             </div>
           </div>
         </el-card>
@@ -379,6 +578,28 @@ onMounted(() => {
   margin-left: 10px;
 }
 
+.timer {
+  margin-left: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #909399;
+}
+
+.timer.active {
+  color: #409eff;
+  font-weight: 600;
+}
+
+.banner {
+  margin-top: 12px;
+}
+
+.banner-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
 .layout {
   margin-top: 16px;
 }
@@ -388,6 +609,12 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   font-weight: 600;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .hint {
@@ -420,10 +647,68 @@ onMounted(() => {
   font-size: 14px;
   line-height: 1.7;
   text-align: left;
+  white-space: pre-wrap;
 }
 
 .message.mine p {
   background: #ecf5ff;
+}
+
+.thinking-bubble {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #606266;
+}
+
+.dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #409eff;
+  animation: pulse 1.2s infinite ease-in-out;
+}
+
+.dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: #409eff;
+  animation: blink 0.9s steps(1) infinite;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
 }
 
 .meta {
@@ -448,8 +733,14 @@ onMounted(() => {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: 10px;
+}
+
+.draft-hint {
+  margin-left: auto;
 }
 
 .side {
