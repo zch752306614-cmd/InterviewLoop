@@ -20,6 +20,7 @@ def test_load_templates_and_single_pass_render() -> None:
         "resume_extract",
         "plan_generate",
         "interview_turn",
+        "interview_turn_stream",
         "interview_evaluate",
     }
     # 出题口径 2：岗位只定方向，简历优先，冲突时不硬考简历没有的技术
@@ -27,10 +28,11 @@ def test_load_templates_and_single_pass_render() -> None:
     assert "仅作方向边界" in entries["plan_generate"].user_template
     assert "追问深度上限" in entries["interview_turn"].system_prompt
     # M7b 软参考：参考题占位符存在，且措辞明确「仅供参考、不得照抄」
-    for code in ("plan_generate", "interview_turn"):
+    for code in ("plan_generate", "interview_turn", "interview_turn_stream"):
         assert "{{REFERENCE_QUESTIONS}}" in entries[code].user_template
         assert "仅供参考" in entries[code].user_template
         assert "不得照抄" in entries[code].system_prompt
+    assert "question 必须是对象的第一个字段" in entries["interview_turn_stream"].system_prompt
     # 全行业口径：模板不得残留技术岗专属措辞，能力域只作方向边界
     for entry in entries.values():
         assert "资深技术" not in entry.system_prompt
@@ -46,8 +48,8 @@ def test_load_templates_and_single_pass_render() -> None:
 def test_seed_is_idempotent_and_preserves_admin_edits() -> None:
     async def scenario(session: AsyncSession) -> None:
         total, changes = await ensure_prompt_templates(session)
-        assert total == 4 and len(changes) == 4
-        assert await ensure_prompt_templates(session) == (4, [])
+        assert total == 5 and len(changes) == 5
+        assert await ensure_prompt_templates(session) == (5, [])
 
         service = PromptTemplateService(session)
         updated = await service.update("resume_extract", PromptTemplateUpdate(name="改过的名字"))
@@ -56,7 +58,7 @@ def test_seed_is_idempotent_and_preserves_admin_edits() -> None:
         assert unchanged.version == 2
 
         # 管理员改过的内置模板不再被 seed 覆盖
-        assert await ensure_prompt_templates(session) == (4, [])
+        assert await ensure_prompt_templates(session) == (5, [])
         assert (await service.get_active("resume_extract")).name == "改过的名字"
 
     run_with_session(scenario)

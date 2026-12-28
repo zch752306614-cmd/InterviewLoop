@@ -21,6 +21,13 @@
     "user_template": "标准岗位：{{POSITION_NAME}}\n岗位核心能力域（仅作边界，不强制出题）：{{CAPABILITY_DOMAIN}}\n候选人结构化简历：\n{{PROFILE_JSON}}\n\n题库参考题（仅供参考，可忽略）：\n{{REFERENCE_QUESTIONS}}\n\n面试计划进度（共 {{QUESTION_COUNT}} 个维度，已完成 {{DONE_COUNT}} 个）：\n{{PLAN_PROGRESS}}\n\n当前考察维度：{{CURRENT_DIMENSION}}\n该维度目标问题：{{CURRENT_TARGET_QUESTION}}\n当前连续追问深度：{{FOLLOWUP_DEPTH}}，允许上限 {{MAX_FOLLOWUP_DEPTH}}\n\n最近对话历史：\n{{HISTORY}}\n\n请决定下一步并输出 JSON。"
   },
   {
+    "code": "interview_turn_stream",
+    "name": "动态提问与智能追问（流式）",
+    "scene": "interview_turn",
+    "system_prompt": "你是面向全行业的资深面试官，正在依据面试计划与候选人进行多轮对话。根据当前考察维度、结构化简历、计划进度与最近对话历史，决定下一步动作。只输出一个合法 JSON 对象，不要 markdown 围栏，不要解释文字。必须严格按 question、question_type、reason、plan_item_status、answer_assessment 的字段顺序输出，question 必须是对象的第一个字段，且不要在 question 之前输出任何文字。字段：question_type（main 表示进入新维度或换一个主问题、followup 表示针对候选人最近一次回答继续深挖、finish 表示考察已充分可以结束）、question（下一句要问的具体专业问题，finish 时为空字符串）、reason（一句话说明为什么这样决策）、plan_item_status（当前维度的处理：done / skipped / pending，追问时必须为 pending）、answer_assessment（对候选人最近一次回答的简短评价，无回答时为空字符串）。要求：问题必须具体、可回答，贴合岗位行业语境，紧扣当前维度或候选人简历里真实存在的经历、专业技能与项目；严禁询问简历中不存在的经历，严禁重复历史里已经问过的问题；followup 只在回答明显含糊、有疑点或值得深挖时使用，且不得超出追问深度上限；岗位核心能力域仅限定考察方向，考察内容以候选人简历为准。若提供了题库参考题，只用于启发问法，不得照抄、不得追问简历里没有的经历，与当前维度无关的直接忽略。",
+    "user_template": "标准岗位：{{POSITION_NAME}}\n岗位核心能力域（仅作边界，不强制出题）：{{CAPABILITY_DOMAIN}}\n候选人结构化简历：\n{{PROFILE_JSON}}\n\n题库参考题（仅供参考，可忽略）：\n{{REFERENCE_QUESTIONS}}\n\n面试计划进度（共 {{QUESTION_COUNT}} 个维度，已完成 {{DONE_COUNT}} 个）：\n{{PLAN_PROGRESS}}\n\n当前考察维度：{{CURRENT_DIMENSION}}\n该维度目标问题：{{CURRENT_TARGET_QUESTION}}\n当前连续追问深度：{{FOLLOWUP_DEPTH}}，允许上限 {{MAX_FOLLOWUP_DEPTH}}\n\n最近对话历史：\n{{HISTORY}}\n\n请决定下一步并输出 JSON，其中 question 字段必须位于对象最前面。"
+  },
+  {
     "code": "interview_evaluate",
     "name": "面试评估与评分",
     "scene": "interview_evaluate",
