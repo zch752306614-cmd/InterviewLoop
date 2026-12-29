@@ -1,18 +1,73 @@
-"""Dynamic questioning endpoints: start, answer, context and audit trail."""
+"""Dynamic questioning endpoints: start, answer, SSE stream, context and audit trail."""
+
+import asyncio
+import contextlib
+import json
+import logging
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 
 from app.api.deps import CurrentUser, DbSession
+from app.core.database import get_session_factory
+from app.core.errors import AppError
 from app.schemas.agent import (
     AnswerRequest,
     ContextRead,
     InterviewTurnRead,
     TurnResponse,
+    TurnStreamRequest,
 )
 from app.services.interview_agent_service import InterviewAgentService
 from app.services.session_context_cache import SessionContextCache
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/interview-sessions")
+
+
+async def _stream_turn_events(
+    session_id: int, user_id: int, payload: TurnStreamRequest
+) -> AsyncIterator[str]:
+    """Yield SSE frames: delta (question preview) → done (authoritative TurnResponse)."""
+    queue: asyncio.Queue[tuple[str, str] | None] = asyncio.Queue()
+
+    async def produce() -> None:
+        # SSE 响应体的消费晚于 FastAPI yield 依赖退出，这里自管会话覆盖整条流。
+        async with get_session_factory()() as session:
+            try:
+                service = InterviewAgentService(session, SessionContextCache())
+                plan = await service.prepare_stream(session_id, user_id, payload)
+
+                async def emit(text: str) -> None:
+                    await queue.put(("delta", json.dumps({"text": text}, ensure_ascii=False)))
+
+                response = await service.execute_stream(plan, emit)
+                await session.commit()
+                await queue.put(("done", response.model_dump_json()))
+            except Exception as exc:
+                await session.rollback()
+                logger.warning("SSE turn stream failed for session %s: %s", session_id, exc)
+                message = (
+                    exc.message if isinstance(exc, AppError) else "流式出题失败，请重新同步或重试"
+                )
+                await queue.put(("error", json.dumps({"message": message}, ensure_ascii=False)))
+            finally:
+                await queue.put(None)
+
+    task = asyncio.create_task(produce())
+    try:
+        while True:
+            item = await queue.get()
+            if item is None:
+                return
+            event, data = item
+            yield f"event: {event}\ndata: {data}\n\n"
+    finally:
+        if not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
 
 
 @router.post("/{session_id}/turns/start", response_model=TurnResponse, summary="生成首个面试问题")
@@ -33,6 +88,25 @@ async def answer_turn(
     """Append a candidate answer and return the next interviewer turn."""
     return await InterviewAgentService(session, SessionContextCache()).answer(
         session_id, user.id, payload
+    )
+
+
+@router.post("/{session_id}/turns/stream", summary="流式生成首个问题或下一问（SSE）")
+async def stream_turn(
+    session_id: int,
+    payload: TurnStreamRequest,
+    user: CurrentUser,
+) -> StreamingResponse:
+    """Emit question deltas followed by the final authoritative TurnResponse."""
+    # 先做只读前置校验，使 401/404/422 仍以标准 HTTP 状态码返回，而非 SSE error 事件。
+    async with get_session_factory()() as guard_session:
+        await InterviewAgentService(guard_session, SessionContextCache()).validate_stream(
+            session_id, user.id, payload
+        )
+    return StreamingResponse(
+        _stream_turn_events(session_id, user.id, payload),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 

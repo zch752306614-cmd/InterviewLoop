@@ -7,7 +7,7 @@ LLM 只产出 TurnDraft；最终 decision、追问深度、计划进度等确定
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.session import MessageRead
 
@@ -29,6 +29,20 @@ class AnswerRequest(BaseModel):
     """Candidate utterance that triggers the next interviewer turn."""
 
     content: str = Field(min_length=1, max_length=8000)
+
+
+class TurnStreamRequest(BaseModel):
+    """Body of the SSE turn endpoint; start needs no content, answer does."""
+
+    action: Literal["start", "answer"]
+    content: str | None = Field(default=None, max_length=8000)
+
+    @model_validator(mode="after")
+    def validate_answer_content(self) -> "TurnStreamRequest":
+        """Reject blank answers before opening an SSE stream."""
+        if self.action == "answer" and (self.content is None or not self.content.strip()):
+            raise ValueError("回答内容不能为空")
+        return self
 
 
 class ContextRead(BaseModel):

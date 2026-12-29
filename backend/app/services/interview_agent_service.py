@@ -6,22 +6,25 @@ LLM 只产出「问什么、为什么」，确定性约束全部留在本服务�
 """
 
 import json
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.context_builder import InterviewContext, InterviewContextBuilder
-from app.core.errors import InvalidStateError
+from app.core.errors import ExternalServiceError, InvalidStateError
 from app.core.es_client import get_es_client
 from app.core.llm.client import LLMResult, Message
+from app.core.llm.streaming_structured import stream_structured_business
 from app.core.llm.structured import complete_structured_business
 from app.models.interview_message import InterviewMessage
 from app.models.interview_plan import InterviewPlanItem
 from app.models.interview_session import InterviewSession
 from app.models.interview_turn import InterviewTurn
 from app.rag.retriever import QuestionRetriever
-from app.schemas.agent import AnswerRequest, TurnDraft, TurnResponse, TurnType
+from app.schemas.agent import AnswerRequest, TurnDraft, TurnResponse, TurnStreamRequest, TurnType
 from app.schemas.planning import PlanItemStatus
 from app.schemas.session import MessageRead, MessageRole
 from app.services.interview_session_service import InterviewSessionService
@@ -30,7 +33,19 @@ from app.services.session_context_cache import SessionContextCache
 from app.services.session_state import SessionStateMachine
 
 INTERVIEW_TURN_PROMPT = "interview_turn"
+INTERVIEW_TURN_STREAM_PROMPT = "interview_turn_stream"
 _TURN_MAX_TOKENS = 900
+
+
+@dataclass(slots=True)
+class StreamTurnPlan:
+    """Prepared state for one SSE turn, shared by validation and execution."""
+
+    entity: InterviewSession
+    context: InterviewContext
+    messages: list[Message] | None
+    prompt_code: str
+    force_main: bool
 
 
 async def _structured[T: BaseModel](
@@ -38,6 +53,19 @@ async def _structured[T: BaseModel](
 ) -> tuple[T, LLMResult]:
     """Call the shared structured LLM layer (kept as a seam for tests)."""
     return await complete_structured_business(messages, schema, max_tokens=max_tokens)
+
+
+async def _stream_structured[T: BaseModel](
+    messages: list[Message],
+    schema: type[T],
+    *,
+    on_field_delta: Callable[[str], Awaitable[None]],
+    max_tokens: int,
+) -> tuple[T, LLMResult]:
+    """Call the streaming structured LLM layer (kept as a seam for tests)."""
+    return await stream_structured_business(
+        messages, schema, on_field_delta=on_field_delta, max_tokens=max_tokens
+    )
 
 
 async def retrieve_reference_block(context: InterviewContext) -> str:
@@ -115,9 +143,84 @@ class InterviewAgentService:
         )
         return int(count or 0) > 0
 
-    async def _decide(self, context: InterviewContext) -> tuple[TurnDraft, LLMResult, str]:
-        """Ask the LLM for the next question using the versioned template."""
-        template = await PromptTemplateService(self._session).get_active(INTERVIEW_TURN_PROMPT)
+    async def validate_stream(
+        self, session_id: int, user_id: int, payload: TurnStreamRequest
+    ) -> None:
+        """Check stream preconditions before returning HTTP 200 with an SSE body."""
+        await self._open_session(session_id, user_id)
+        if payload.action == "start" and await self._has_turns(session_id):
+            raise InvalidStateError("该会话已开始提问，请使用回答接口继续")
+        context = await self._builder.build(session_id, user_id)
+        if payload.action == "start" and context.current_item is None:
+            raise InvalidStateError("面试计划已无待考察维度")
+
+    async def prepare_stream(
+        self, session_id: int, user_id: int, payload: TurnStreamRequest
+    ) -> StreamTurnPlan:
+        """Validate again, stage the candidate answer and build stream messages."""
+        entity = await self._open_session(session_id, user_id)
+        if payload.action == "start":
+            if await self._has_turns(session_id):
+                raise InvalidStateError("该会话已开始提问，请使用回答接口继续")
+            context = await self._builder.build(session_id, user_id)
+            if context.current_item is None:
+                raise InvalidStateError("面试计划已无待考察维度")
+            force_main = True
+        else:
+            if payload.content is None:
+                raise InvalidStateError("回答内容不能为空")
+            await self._builder.build(session_id, user_id)  # 先校验计划与画像就绪，再写入回答
+            self._append(entity, "candidate", payload.content)
+            await self._session.flush()
+            context = await self._builder.build(session_id, user_id)
+            force_main = False
+        messages = (
+            await self._build_turn_messages(context, INTERVIEW_TURN_STREAM_PROMPT)
+            if context.current_item is not None
+            else None
+        )
+        return StreamTurnPlan(entity, context, messages, INTERVIEW_TURN_STREAM_PROMPT, force_main)
+
+    async def execute_stream(
+        self, plan: StreamTurnPlan, emit: Callable[[str], Awaitable[None]]
+    ) -> TurnResponse:
+        """Stream the question delta, fall back before first token, then commit once."""
+        if plan.messages is None:
+            draft = TurnDraft(question_type="finish", reason="所有考察维度已完成")
+            return await self._commit(plan.entity, plan.context, draft, None, "")
+        delivered = False
+
+        async def on_question_delta(text: str) -> None:
+            nonlocal delivered
+            delivered = True
+            await emit(text)
+
+        try:
+            draft, result = await _stream_structured(
+                plan.messages,
+                TurnDraft,
+                on_field_delta=on_question_delta,
+                max_tokens=_TURN_MAX_TOKENS,
+            )
+        except ExternalServiceError:
+            if delivered:
+                raise
+            # 首 token 前流式失败，回退同一份 prompt 的非流式结构化链路
+            draft, result = await _structured(plan.messages, TurnDraft, max_tokens=_TURN_MAX_TOKENS)
+        return await self._commit(
+            plan.entity,
+            plan.context,
+            draft,
+            result,
+            plan.prompt_code,
+            force_main=plan.force_main,
+        )
+
+    async def _build_turn_messages(
+        self, context: InterviewContext, prompt_code: str
+    ) -> list[Message]:
+        """Render versioned prompt messages for one questioning decision."""
+        template = await PromptTemplateService(self._session).get_active(prompt_code)
         current = context.current_item
         values = {
             "POSITION_NAME": context.position_name,
@@ -133,9 +236,13 @@ class InterviewAgentService:
             "MAX_FOLLOWUP_DEPTH": str(context.max_followup_depth),
             "HISTORY": context.history,
         }
-        messages = PromptTemplateService(self._session).build_messages(template, values)
+        return PromptTemplateService(self._session).build_messages(template, values)
+
+    async def _decide(self, context: InterviewContext) -> tuple[TurnDraft, LLMResult, str]:
+        """Ask the LLM for the next question using the versioned template."""
+        messages = await self._build_turn_messages(context, INTERVIEW_TURN_PROMPT)
         draft, result = await _structured(messages, TurnDraft, max_tokens=_TURN_MAX_TOKENS)
-        return draft, result, template.code
+        return draft, result, INTERVIEW_TURN_PROMPT
 
     @staticmethod
     def _resolve_decision(
