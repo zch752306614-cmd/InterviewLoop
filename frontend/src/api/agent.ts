@@ -1,5 +1,5 @@
 /** 第五阶段 M6 接口：动态提问、智能追问与上下文观测。 */
-import request from './request'
+import request, { TOKEN_KEY } from './request'
 import type { MessageRead } from './session'
 
 export type TurnType = 'main' | 'followup' | 'finish'
@@ -87,4 +87,75 @@ export const agentApi = {
     request
       .get<InterviewTurnRead[]>(`/v1/interview-sessions/${sessionId}/turns`)
       .then((res) => res.data),
+}
+
+export interface TurnStreamPayload {
+  action: 'start' | 'answer'
+  content?: string
+}
+
+function parseSseBlock(block: string, onDelta: (text: string) => void): TurnResponse | undefined {
+  let event = ''
+  let data = ''
+  for (const line of block.split('\n')) {
+    if (line.startsWith('event: ')) event = line.slice(7)
+    else if (line.startsWith('data: ')) data = line.slice(6)
+  }
+  if (!event || !data) return undefined
+  const parsed: unknown = JSON.parse(data)
+  if (event === 'delta') {
+    const payload = parsed as { text?: unknown }
+    if (typeof payload.text === 'string') onDelta(payload.text)
+    return undefined
+  }
+  if (event === 'done') return parsed as TurnResponse
+  if (event === 'error') {
+    const payload = parsed as { message?: unknown }
+    throw new Error(typeof payload.message === 'string' ? payload.message : '流式出题失败')
+  }
+  return undefined
+}
+
+/** SSE 出题：JWT Bearer 与回答体需走 POST + fetch 流解析，原生 EventSource 不支持。 */
+export async function streamTurn(
+  sessionId: number,
+  payload: TurnStreamPayload,
+  onDelta: (text: string) => void,
+): Promise<TurnResponse> {
+  const baseURL = request.defaults.baseURL ?? '/api'
+  const token = localStorage.getItem(TOKEN_KEY)
+  const response = await fetch(`${baseURL}/v1/interview-sessions/${sessionId}/turns/stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok || !response.body) {
+    const detail = await response.json().catch(() => null)
+    if (response.status === 401) localStorage.removeItem(TOKEN_KEY)
+    throw new Error(detail?.detail ?? `请求失败 ${response.status}`)
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const blocks = buffer.split('\n\n')
+    buffer = blocks.pop() ?? ''
+    for (const block of blocks) {
+      const result = parseSseBlock(block, onDelta)
+      if (result) {
+        await reader.cancel()
+        return result
+      }
+    }
+  }
+  const tail = parseSseBlock(buffer, onDelta)
+  if (tail) return tail
+  throw new Error('流式响应意外中断，请重新同步或重试')
 }

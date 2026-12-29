@@ -5,6 +5,7 @@ import { ElMessage } from 'element-plus'
 
 import {
   agentApi,
+  streamTurn,
   type ContextRead,
   type InterviewTurnRead,
   type TurnResponse,
@@ -80,6 +81,7 @@ const submitError = ref<string | null>(null)
 const pendingAction = ref<PendingAction | null>(null)
 const reconnecting = ref(false)
 const online = ref(navigator.onLine)
+const streamPreview = ref('')
 
 const { draft: answer, savedAt: draftSavedAt, clear: clearDraft } = useInterviewDraft(draftKey)
 const { elapsedLabel, running: timingRunning } = useInterviewTimer(session)
@@ -108,7 +110,7 @@ function revealLatestMessage() {
   typewriter.play(latest.content)
 }
 
-async function loadAll() {
+async function loadAll(options: { revealLatest?: boolean } = {}) {
   const id = sessionId.value
   const [detail, history, snapshot, audit, cache, report, refs] = await Promise.all([
     sessionApi.get(id),
@@ -128,10 +130,17 @@ async function loadAll() {
   references.value = refs
   loadError.value = null
 
+  const maxId = history.items.reduce((max, item) => Math.max(max, item.id), 0)
   // 首次进入按 session_id 恢复历史，不重播历史消息；仅新产生的提问启用打字机。
   if (!initialized) {
-    seenMessageId.value = history.items.reduce((max, item) => Math.max(max, item.id), 0)
+    seenMessageId.value = maxId
     initialized = true
+    return
+  }
+  // SSE 已逐字呈现过问题，落库后直接采用最终裁决结果，不再重播打字机。
+  if (!(options.revealLatest ?? true)) {
+    seenMessageId.value = maxId
+    typingMessageId.value = null
     return
   }
   revealLatestMessage()
@@ -162,16 +171,23 @@ async function syncAfterInterrupt() {
   }
 }
 
-async function run(action: () => Promise<TurnResponse>, pending: PendingAction | null = null) {
-  typewriter.skip()
+async function run(
+  action: (onDelta: (text: string) => void) => Promise<TurnResponse>,
+  pending: PendingAction | null = null,
+) {
+  typewriter.reset()
   busy.value = true
+  streamPreview.value = ''
   submitError.value = null
   pendingAction.value = pending
   try {
-    lastTurn.value = await action()
+    lastTurn.value = await action((text) => {
+      streamPreview.value += text
+    })
+    streamPreview.value = ''
     clearDraft()
     pendingAction.value = null
-    await loadAll()
+    await loadAll({ revealLatest: false })
     if (lastTurn.value.finished) ElMessage.info('考察已完成，可以结束会话')
   } catch (e) {
     const reason = e instanceof Error ? e.message : '未知错误'
@@ -182,6 +198,7 @@ async function run(action: () => Promise<TurnResponse>, pending: PendingAction |
     ElMessage.error('请求失败，会话状态未变化')
   } finally {
     busy.value = false
+    streamPreview.value = ''
   }
 }
 
@@ -189,9 +206,13 @@ function retryPending() {
   const pending = pendingAction.value
   if (!pending) return
   if (pending.kind === 'start') {
-    void run(() => agentApi.start(sessionId.value), pending)
+    void run((onDelta) => streamTurn(sessionId.value, { action: 'start' }, onDelta), pending)
   } else {
-    void run(() => agentApi.answer(sessionId.value, pending.content), pending)
+    void run(
+      (onDelta) =>
+        streamTurn(sessionId.value, { action: 'answer', content: pending.content }, onDelta),
+      pending,
+    )
   }
 }
 
@@ -207,13 +228,18 @@ async function setupInterview() {
     }
     return
   }
-  await run(() => agentApi.start(sessionId.value), { kind: 'start' })
+  await run((onDelta) => streamTurn(sessionId.value, { action: 'start' }, onDelta), {
+    kind: 'start',
+  })
 }
 
 function submitAnswer() {
   const content = answer.value.trim()
   if (!content) return
-  void run(() => agentApi.answer(sessionId.value, content), { kind: 'answer', content })
+  void run(
+    (onDelta) => streamTurn(sessionId.value, { action: 'answer', content }, onDelta),
+    { kind: 'answer', content },
+  )
 }
 
 async function finishInterview() {
@@ -371,8 +397,13 @@ onUnmounted(() => {
               </p>
             </div>
             <div v-if="busy" class="message other thinking">
-              <span class="meta">{{ ROLE_LABELS.interviewer }} · 正在思考</span>
-              <p class="thinking-bubble">
+              <span class="meta">
+                {{ ROLE_LABELS.interviewer }} · {{ streamPreview ? '实时生成中' : '正在思考' }}
+              </span>
+              <p v-if="streamPreview" class="stream-bubble">
+                {{ streamPreview }}<span class="caret" />
+              </p>
+              <p v-else class="thinking-bubble">
                 <span class="dots"><i class="dot" /><i class="dot" /><i class="dot" /></span>
                 {{ pendingAction?.kind === 'answer' ? '正在评估回答并决定下一步提问…' : '正在生成面试问题…' }}
               </p>
