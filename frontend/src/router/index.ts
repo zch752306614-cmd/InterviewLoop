@@ -15,13 +15,13 @@ const router = createRouter({
       path: '/config',
       name: 'config',
       component: () => import('../views/ConfigView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, requiresInterviewer: true },
     },
     {
       path: '/sessions',
       name: 'sessions',
       component: () => import('../views/SessionsView.vue'),
-      meta: { requiresAuth: true, requiresInterviewer: true },
+      meta: { requiresAuth: true },
     },
     {
       path: '/resumes',

@@ -188,9 +188,10 @@ async function setItemStatus(item: PlanItemRead, status: PlanItemStatus) {
   }
 }
 
-onMounted(() => {
-  void load()
-  void loadOptions()
+onMounted(async () => {
+  // 刷新页面时先恢复角色，避免面试官端首屏短暂缺失归属列与管理操作
+  if (!userStore.currentUser) await userStore.loadCurrentUser()
+  await Promise.all([load(), loadOptions()])
 })
 </script>
 
