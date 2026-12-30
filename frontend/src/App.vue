@@ -64,10 +64,12 @@ nav a {
   color: var(--color-text);
   text-decoration: none;
   font-size: 14px;
+  white-space: nowrap;
 }
 
 .nav {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
 }
