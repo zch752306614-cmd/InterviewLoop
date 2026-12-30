@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AdminUser, DbSession
 from app.schemas.comparison import CandidateComparisonRead, ReportFormat
 from app.services.comparison_service import CandidateComparisonService, render_comparison_markdown
 
@@ -18,21 +18,21 @@ router = APIRouter(prefix="/candidates")
     summary="查看候选人跨会话对比",
 )
 async def get_candidate_comparison(
-    candidate_key: str, user: CurrentUser, session: DbSession
+    candidate_key: str, _: AdminUser, session: DbSession
 ) -> CandidateComparisonRead:
-    """Aggregate the caller's evaluated sessions for one candidate identity."""
-    return await CandidateComparisonService(session).get(candidate_key, user.id)
+    """Aggregate evaluated sessions for one candidate identity across owners."""
+    return await CandidateComparisonService(session).get(candidate_key, 0, all_users=True)
 
 
 @router.get("/{candidate_key}/comparison/export", summary="导出候选人对比（Markdown / JSON）")
 async def export_candidate_comparison(
     candidate_key: str,
-    user: CurrentUser,
+    _: AdminUser,
     session: DbSession,
     export_format: Annotated[ReportFormat, Query(alias="format")] = "markdown",
 ) -> Response:
     """Download the comparison as a UTF-8 Markdown or JSON attachment."""
-    comparison = await CandidateComparisonService(session).get(candidate_key, user.id)
+    comparison = await CandidateComparisonService(session).get(candidate_key, 0, all_users=True)
     suffix = "json" if export_format == "json" else "md"
     disposition = f'attachment; filename="candidate-comparison-{candidate_key[:12]}.{suffix}"'
     if export_format == "json":

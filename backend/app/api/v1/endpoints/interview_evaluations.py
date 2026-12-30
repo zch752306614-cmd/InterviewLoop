@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AccessibleSession, AdminUser, DbSession
 from app.schemas.evaluation import EvaluationRead, evaluation_to_read
 from app.schemas.report import EvaluationReportRead, ReportFormat
 from app.services.evaluation_service import InterviewEvaluationService
@@ -15,9 +15,13 @@ router = APIRouter(prefix="/interview-sessions")
 
 
 @router.get("/{session_id}/evaluation", response_model=EvaluationRead, summary="查询评估报告")
-async def get_evaluation(session_id: int, user: CurrentUser, session: DbSession) -> EvaluationRead:
+async def get_evaluation(
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
+) -> EvaluationRead:
     """Return the generated evaluation, or 404 when it does not exist yet."""
-    evaluation, items = await InterviewEvaluationService(session).get(session_id, user.id)
+    evaluation, items = await InterviewEvaluationService(session).get(
+        session_id, accessible.user_id
+    )
     return evaluation_to_read(evaluation, items)
 
 
@@ -25,10 +29,12 @@ async def get_evaluation(session_id: int, user: CurrentUser, session: DbSession)
     "/{session_id}/evaluation", response_model=EvaluationRead, summary="生成或重新生成评估报告"
 )
 async def generate_evaluation(
-    session_id: int, user: CurrentUser, session: DbSession
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
 ) -> EvaluationRead:
     """Score the finished transcript against the planned dimensions."""
-    evaluation, items = await InterviewEvaluationService(session).generate(session_id, user.id)
+    evaluation, items = await InterviewEvaluationService(session).generate(
+        session_id, accessible.user_id
+    )
     return evaluation_to_read(evaluation, items)
 
 
@@ -38,21 +44,22 @@ async def generate_evaluation(
     summary="查看完整评估报告",
 )
 async def get_evaluation_report(
-    session_id: int, user: CurrentUser, session: DbSession
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
 ) -> EvaluationReportRead:
     """Return dimension scores, per-round evidence and reference hits in one payload."""
-    return await EvaluationReportService(session).build(session_id, user.id)
+    return await EvaluationReportService(session).build(session_id, accessible.user_id)
 
 
 @router.get("/{session_id}/evaluation/export", summary="导出评估报告（Markdown / JSON）")
 async def export_evaluation_report(
     session_id: int,
-    user: CurrentUser,
+    _: AdminUser,
+    accessible: AccessibleSession,
     session: DbSession,
     export_format: Annotated[ReportFormat, Query(alias="format")] = "markdown",
 ) -> Response:
     """Download the complete report as a UTF-8 Markdown or JSON attachment."""
-    report = await EvaluationReportService(session).build(session_id, user.id)
+    report = await EvaluationReportService(session).build(session_id, accessible.user_id)
     if export_format == "json":
         content = json.dumps(report.model_dump(mode="json"), ensure_ascii=False, indent=2)
         disposition = f'attachment; filename="interview-report-{session_id}.json"'

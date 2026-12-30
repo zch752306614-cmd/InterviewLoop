@@ -9,7 +9,7 @@ from collections.abc import AsyncIterator
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AccessibleSession, AdminUser, DbSession
 from app.core.database import get_session_factory
 from app.core.errors import AppError
 from app.schemas.agent import (
@@ -71,9 +71,13 @@ async def _stream_turn_events(
 
 
 @router.post("/{session_id}/turns/start", response_model=TurnResponse, summary="生成首个面试问题")
-async def start_turn(session_id: int, user: CurrentUser, session: DbSession) -> TurnResponse:
+async def start_turn(
+    session_id: int, accessible: AccessibleSession, session: DbSession
+) -> TurnResponse:
     """Ask the LLM for the opening question of an in-progress session."""
-    return await InterviewAgentService(session, SessionContextCache()).start(session_id, user.id)
+    return await InterviewAgentService(session, SessionContextCache()).start(
+        session_id, accessible.user_id
+    )
 
 
 @router.post(
@@ -82,12 +86,12 @@ async def start_turn(session_id: int, user: CurrentUser, session: DbSession) -> 
 async def answer_turn(
     session_id: int,
     payload: AnswerRequest,
-    user: CurrentUser,
+    accessible: AccessibleSession,
     session: DbSession,
 ) -> TurnResponse:
     """Append a candidate answer and return the next interviewer turn."""
     return await InterviewAgentService(session, SessionContextCache()).answer(
-        session_id, user.id, payload
+        session_id, accessible.user_id, payload
     )
 
 
@@ -95,37 +99,39 @@ async def answer_turn(
 async def stream_turn(
     session_id: int,
     payload: TurnStreamRequest,
-    user: CurrentUser,
+    accessible: AccessibleSession,
 ) -> StreamingResponse:
     """Emit question deltas followed by the final authoritative TurnResponse."""
     # 先做只读前置校验，使 401/404/422 仍以标准 HTTP 状态码返回，而非 SSE error 事件。
     async with get_session_factory()() as guard_session:
         await InterviewAgentService(guard_session, SessionContextCache()).validate_stream(
-            session_id, user.id, payload
+            session_id, accessible.user_id, payload
         )
     return StreamingResponse(
-        _stream_turn_events(session_id, user.id, payload),
+        _stream_turn_events(session_id, accessible.user_id, payload),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
 @router.get("/{session_id}/context", response_model=ContextRead, summary="查看面试上下文窗口")
-async def get_context(session_id: int, user: CurrentUser, session: DbSession) -> ContextRead:
-    """Return the database-authoritative context snapshot."""
-    snapshot = await InterviewAgentService(session).context_snapshot(session_id, user.id)
+async def get_context(
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
+) -> ContextRead:
+    """Return the database-authoritative context snapshot for interviewers."""
+    snapshot = await InterviewAgentService(session).context_snapshot(session_id, accessible.user_id)
     return ContextRead.model_validate(snapshot)
 
 
 @router.get("/{session_id}/cached-context", summary="查看 Redis 中的上下文快照")
 async def get_cached_context(
-    session_id: int, user: CurrentUser, session: DbSession
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
 ) -> dict[str, object]:
     """Compare the authoritative snapshot with the best-effort Redis copy."""
     service = InterviewAgentService(session)
     return {
         "session_id": session_id,
-        "db_context": await service.context_snapshot(session_id, user.id),
+        "db_context": await service.context_snapshot(session_id, accessible.user_id),
         "cached_context": await SessionContextCache().get_snapshot(session_id),
     }
 
@@ -136,8 +142,8 @@ async def get_cached_context(
     summary="查询提问决策审计记录",
 )
 async def list_turns(
-    session_id: int, user: CurrentUser, session: DbSession
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
 ) -> list[InterviewTurnRead]:
     """Return the ordered audit trail of LLM decisions and service overrides."""
-    rows = await InterviewAgentService(session).list_turns(session_id, user.id)
+    rows = await InterviewAgentService(session).list_turns(session_id, accessible.user_id)
     return [InterviewTurnRead.model_validate(row) for row in rows]

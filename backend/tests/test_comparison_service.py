@@ -158,6 +158,12 @@ def test_comparison_aggregates_trends_and_enforces_isolation() -> None:
         assert [d.scores for d in result.dimensions] == [[3, 5], [4, None], [None, 2]]
         assert [d.delta for d in result.dimensions] == [2, None, None]
 
+        # service 默认仍按 user_id 隔离；面试官端显式 all_users=True 才跨用户
+        own = await CandidateComparisonService(session).get(key, 2)
+        assert [row.session_id for row in own.sessions] == [5]
+        cross = await CandidateComparisonService(session).get(key, 2, all_users=True)
+        assert [row.session_id for row in cross.sessions] == [1, 2, 5]
+
         markdown = render_comparison_markdown(result)
         assert "# 候选人跨会话对比 · 李四" in markdown
         assert "整体扎实|有数据" in markdown
@@ -200,7 +206,7 @@ def test_comparison_api_and_exports(tmp_path: Path) -> None:
         email="alice@example.com",
         password_hash="x",
         full_name="",
-        role="candidate",
+        role="admin",  # 跨会话对比属面试官端视图
         status="active",
         created_at=datetime(2026, 1, 1),
     )
@@ -229,7 +235,8 @@ def test_comparison_api_and_exports(tmp_path: Path) -> None:
         detail = client.get(f"/api/v1/candidates/{key}/comparison")
         assert detail.status_code == 200
         assert detail.json()["candidate_name"] == "李四"
-        assert len(detail.json()["sessions"]) == 2
+        # 面试官端跨用户聚合 user 1 与 user 2 的已完成且已评估会话
+        assert [row["session_id"] for row in detail.json()["sessions"]] == [1, 2, 5]
 
         md = client.get(f"/api/v1/candidates/{key}/comparison/export")
         assert md.status_code == 200
@@ -238,17 +245,15 @@ def test_comparison_api_and_exports(tmp_path: Path) -> None:
 
         js = client.get(f"/api/v1/candidates/{key}/comparison/export?format=json")
         assert js.status_code == 200
-        assert json.loads(js.text)["score_trend"] == [3.5, 4.2]
+        assert json.loads(js.text)["score_trend"] == [3.5, 4.2, 1.0]
 
         assert (
             client.get(f"/api/v1/candidates/{key}/comparison/export?format=pdf").status_code == 422
         )
 
-        # 同身份的另一用户只能看到自己的会话 #5，看不到 user 1 的会话 #1/#2
+        # 候选人端不可访问跨会话对比（面试官端专属）
         app.dependency_overrides[get_current_user] = lambda: other
-        foreign = client.get(f"/api/v1/candidates/{key}/comparison")
-        assert foreign.status_code == 200
-        assert [row["session_id"] for row in foreign.json()["sessions"]] == [5]
+        assert client.get(f"/api/v1/candidates/{key}/comparison").status_code == 403
     finally:
         app.dependency_overrides.clear()
 

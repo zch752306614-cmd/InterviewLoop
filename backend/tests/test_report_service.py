@@ -211,6 +211,7 @@ def report_client(
 
     session_id, no_eval_session_id = asyncio.run(init())
     user = _owner_user(1, "alice")
+    user.role = "admin"  # 评估报告属面试官端视图
 
     async def override_db() -> AsyncIterator[AsyncSession]:
         async with factory() as db:

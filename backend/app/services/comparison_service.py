@@ -103,17 +103,21 @@ class CandidateComparisonService:
         """Bind to one request-scoped async session."""
         self._session = session
 
-    async def get(self, candidate_key: str, user_id: int) -> CandidateComparisonRead:
+    async def get(
+        self, candidate_key: str, user_id: int, *, all_users: bool = False
+    ) -> CandidateComparisonRead:
         """Return the timeline and dimension trend, or 404 when no evaluation exists."""
+        conditions = [
+            InterviewSession.candidate_key == candidate_key,
+            InterviewSession.status == "completed",
+        ]
+        if not all_users:
+            conditions.append(InterviewSession.user_id == user_id)
         sessions = list(
             (
                 await self._session.execute(
                     select(InterviewSession)
-                    .where(
-                        InterviewSession.candidate_key == candidate_key,
-                        InterviewSession.user_id == user_id,
-                        InterviewSession.status == "completed",
-                    )
+                    .where(*conditions)
                     .order_by(InterviewSession.created_at, InterviewSession.id)
                 )
             )

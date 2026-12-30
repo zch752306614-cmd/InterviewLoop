@@ -71,18 +71,17 @@ class InterviewSessionService:
         return entity
 
     async def list_page(
-        self, user_id: int, page: int, page_size: int
+        self, user_id: int, page: int, page_size: int, *, all_users: bool = False
     ) -> tuple[list[InterviewSession], int]:
-        """List the caller's sessions and the total count."""
-        total = await self._session.scalar(
-            select(func.count())
-            .select_from(InterviewSession)
-            .where(InterviewSession.user_id == user_id)
-        )
+        """List sessions visible to the caller and the total count."""
+        count_stmt = select(func.count()).select_from(InterviewSession)
+        stmt = select(InterviewSession)
+        if not all_users:
+            count_stmt = count_stmt.where(InterviewSession.user_id == user_id)
+            stmt = stmt.where(InterviewSession.user_id == user_id)
+        total = await self._session.scalar(count_stmt)
         result = await self._session.execute(
-            select(InterviewSession)
-            .where(InterviewSession.user_id == user_id)
-            .order_by(InterviewSession.id.desc())
+            stmt.order_by(InterviewSession.id.desc())
             .offset((page - 1) * page_size)
             .limit(page_size)
         )

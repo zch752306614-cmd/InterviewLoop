@@ -13,6 +13,7 @@ from sqlalchemy.pool import NullPool
 
 from app.api import deps
 from app.api.v1.endpoints import interview_turns
+from app.core.database import get_db_session
 from app.core.errors import ExternalServiceError
 from app.main import app
 from app.models import Base
@@ -203,6 +204,12 @@ def test_sse_endpoint_emits_delta_then_done(
 
     session_id = asyncio.run(seed())
     monkeypatch.setattr(interview_turns, "get_session_factory", lambda: factory)
+
+    async def override_db():
+        async with factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db_session] = override_db
     app.dependency_overrides[deps.get_current_user] = lambda: _USER
     try:
         resp = client.post(
@@ -262,6 +269,12 @@ def test_sse_endpoint_precondition_returns_http_error(
 
     session_id = asyncio.run(seed())
     monkeypatch.setattr(interview_turns, "get_session_factory", lambda: factory)
+
+    async def override_db():
+        async with factory() as db:
+            yield db
+
+    app.dependency_overrides[get_db_session] = override_db
     app.dependency_overrides[deps.get_current_user] = lambda: _USER
     try:
         resp = client.post(

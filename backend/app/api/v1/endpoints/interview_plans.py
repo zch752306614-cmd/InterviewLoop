@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import AccessibleSession, AdminUser, DbSession
 from app.models.interview_plan import InterviewPlan, InterviewPlanItem
 from app.schemas.planning import PlanItemRead, PlanItemStatusUpdate, PlanRead
 from app.services.planning_service import InterviewPlanService
@@ -28,16 +28,20 @@ def _to_read(plan: InterviewPlan, items: list[InterviewPlanItem]) -> PlanRead:
 
 
 @router.get("/{session_id}/plan", response_model=PlanRead, summary="查询面试计划")
-async def get_plan(session_id: int, user: CurrentUser, session: DbSession) -> PlanRead:
+async def get_plan(
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
+) -> PlanRead:
     """Return the generated plan, or 404 when it does not exist yet."""
-    plan, items = await InterviewPlanService(session).get(session_id, user.id)
+    plan, items = await InterviewPlanService(session).get(session_id, accessible.user_id)
     return _to_read(plan, items)
 
 
 @router.post("/{session_id}/plan", response_model=PlanRead, summary="生成或重新生成面试计划")
-async def generate_plan(session_id: int, user: CurrentUser, session: DbSession) -> PlanRead:
+async def generate_plan(
+    session_id: int, _: AdminUser, accessible: AccessibleSession, session: DbSession
+) -> PlanRead:
     """Ground the plan in the structured resume and the standard catalog position."""
-    plan, items = await InterviewPlanService(session).generate(session_id, user.id)
+    plan, items = await InterviewPlanService(session).generate(session_id, accessible.user_id)
     return _to_read(plan, items)
 
 
@@ -50,11 +54,12 @@ async def update_plan_item(
     session_id: int,
     item_id: int,
     payload: PlanItemStatusUpdate,
-    user: CurrentUser,
+    _: AdminUser,
+    accessible: AccessibleSession,
     session: DbSession,
 ) -> PlanItemRead:
     """Mark one dimension as pending/done/skipped."""
     item = await InterviewPlanService(session).update_item_status(
-        session_id, item_id, payload.status, user.id
+        session_id, item_id, payload.status, accessible.user_id
     )
     return PlanItemRead.model_validate(item)
