@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
@@ -12,8 +12,11 @@ import {
 } from '@/api/session'
 import { catalogApi, resumeApi, type JobCatalogRead, type ResumeRead } from '@/api/resume'
 import { planApi, type PlanItemRead, type PlanItemStatus, type PlanRead } from '@/api/planning'
+import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
+const userStore = useUserStore()
+const isInterviewer = computed(() => userStore.isInterviewer)
 
 const STATUS_LABELS: Record<SessionStatus, string> = {
   created: '待开始',
@@ -203,7 +206,10 @@ onMounted(() => {
 
       <el-table v-loading="loading" :data="sessions" border>
         <el-table-column prop="id" label="ID" width="80" />
-        <el-table-column prop="title" label="标题" />
+        <el-table-column prop="title" label="标题" min-width="160" />
+        <el-table-column v-if="isInterviewer" label="归属用户" width="100">
+          <template #default="{ row }">#{{ row.user_id }}</template>
+        </el-table-column>
         <el-table-column label="岗位" width="160">
           <template #default="{ row }">{{ catalogName((row as SessionRead).catalog_id) }}</template>
         </el-table-column>
@@ -216,13 +222,13 @@ onMounted(() => {
           </template>
         </el-table-column>
         <el-table-column prop="created_at" label="创建时间" width="180" />
-        <el-table-column label="操作" width="520">
+        <el-table-column label="操作" min-width="200">
           <template #default="{ row }">
             <el-button link type="success" @click="router.push(`/interview/${(row as SessionRead).id}`)">
               进入面试
             </el-button>
             <el-button
-              v-for="target in TRANSITIONS[row.status as SessionStatus]"
+              v-for="target in isInterviewer ? TRANSITIONS[row.status as SessionStatus] : []"
               :key="target"
               link
               type="primary"
@@ -230,26 +236,28 @@ onMounted(() => {
             >
               {{ STATUS_LABELS[target] }}
             </el-button>
-            <el-button link type="primary" @click="openPlan(row as SessionRead)">计划</el-button>
-            <el-button link @click="openMessages(row as SessionRead)">对话</el-button>
-            <el-button
-              v-if="row.status === 'completed'"
-              link
-              type="warning"
-              @click="router.push(`/report/${(row as SessionRead).id}`)"
-            >
-              报告
-            </el-button>
-            <el-button
-              v-if="row.candidate_key"
-              link
-              type="info"
-              @click="
-                router.push({ path: '/comparison', query: { candidate_key: row.candidate_key } })
-              "
-            >
-              对比
-            </el-button>
+            <template v-if="isInterviewer">
+              <el-button link type="primary" @click="openPlan(row as SessionRead)">计划</el-button>
+              <el-button link @click="openMessages(row as SessionRead)">对话</el-button>
+              <el-button
+                v-if="row.status === 'completed'"
+                link
+                type="warning"
+                @click="router.push(`/report/${(row as SessionRead).id}`)"
+              >
+                报告
+              </el-button>
+              <el-button
+                v-if="row.candidate_key"
+                link
+                type="info"
+                @click="
+                  router.push({ path: '/comparison', query: { candidate_key: row.candidate_key } })
+                "
+              >
+                对比
+              </el-button>
+            </template>
           </template>
         </el-table-column>
       </el-table>

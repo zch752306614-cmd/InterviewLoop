@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { TOKEN_KEY } from '@/api/request'
+import { useUserStore } from '@/stores/user'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -20,7 +21,7 @@ const router = createRouter({
       path: '/sessions',
       name: 'sessions',
       component: () => import('../views/SessionsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, requiresInterviewer: true },
     },
     {
       path: '/resumes',
@@ -38,19 +39,19 @@ const router = createRouter({
       path: '/report/:id',
       name: 'report',
       component: () => import('../views/ReportView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, requiresInterviewer: true },
     },
     {
       path: '/comparison',
       name: 'comparison',
       component: () => import('../views/ComparisonView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, requiresInterviewer: true },
     },
     {
       path: '/prompts',
       name: 'prompts',
       component: () => import('../views/PromptsView.vue'),
-      meta: { requiresAuth: true },
+      meta: { requiresAuth: true, requiresInterviewer: true },
     },
     {
       path: '/login',
@@ -60,10 +61,16 @@ const router = createRouter({
   ],
 })
 
-// 类比 Spring Security 的过滤器链：未登录访问受保护页面时重定向到登录页
-router.beforeEach((to) => {
-  if (to.meta.requiresAuth && !localStorage.getItem(TOKEN_KEY)) {
+// 类比 Spring Security 的过滤器链：登录态与面试官端角色双重守卫
+router.beforeEach(async (to) => {
+  if (!to.meta.requiresAuth) return
+  if (!localStorage.getItem(TOKEN_KEY)) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.requiresInterviewer) {
+    const store = useUserStore()
+    if (!store.currentUser) await store.loadCurrentUser()
+    if (!store.isInterviewer) return { name: 'sessions' }
   }
 })
 

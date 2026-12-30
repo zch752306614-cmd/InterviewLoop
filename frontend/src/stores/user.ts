@@ -16,6 +16,7 @@ export const useUserStore = defineStore('user', () => {
   const token = ref<string | null>(localStorage.getItem(TOKEN_KEY))
   const currentUser = ref<UserRead | null>(null)
   const isLoggedIn = computed(() => token.value !== null)
+  const isInterviewer = computed(() => currentUser.value?.role === 'admin')
 
   function setToken(value: string) {
     token.value = value
@@ -47,5 +48,5 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem(TOKEN_KEY)
   }
 
-  return { token, currentUser, isLoggedIn, login, register, loadCurrentUser, logout }
+  return { token, currentUser, isLoggedIn, isInterviewer, login, register, loadCurrentUser, logout }
 })

@@ -24,12 +24,17 @@ onMounted(() => store.loadCurrentUser())
       <span class="brand">InterviewLoop</span>
       <nav class="nav">
         <RouterLink to="/">首页</RouterLink>
-        <RouterLink to="/config">配置</RouterLink>
-        <RouterLink to="/resumes">简历</RouterLink>
-        <RouterLink to="/prompts">模板</RouterLink>
         <RouterLink to="/sessions">面试</RouterLink>
-        <RouterLink to="/comparison">对比</RouterLink>
+        <RouterLink to="/resumes">简历</RouterLink>
+        <template v-if="store.isInterviewer">
+          <RouterLink to="/config">配置</RouterLink>
+          <RouterLink to="/prompts">模板</RouterLink>
+          <RouterLink to="/comparison">对比</RouterLink>
+        </template>
         <template v-if="store.isLoggedIn">
+          <el-tag size="small" :type="store.isInterviewer ? 'warning' : 'info'">
+            {{ store.isInterviewer ? '面试官端' : '候选人端' }}
+          </el-tag>
           <span class="username">{{ displayName }}</span>
           <el-button link type="primary" @click="logout">退出</el-button>
         </template>

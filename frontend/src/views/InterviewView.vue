@@ -31,6 +31,7 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const sessionId = computed(() => Number(route.params.id))
+const isInterviewer = computed(() => userStore.isInterviewer)
 const draftKey = computed(() =>
   userStore.currentUser ? draftStorageKey(userStore.currentUser.id, sessionId.value) : '',
 )
@@ -111,15 +112,17 @@ function revealLatestMessage() {
 }
 
 async function loadAll(options: { revealLatest?: boolean } = {}) {
+  if (!userStore.currentUser) await userStore.loadCurrentUser()
   const id = sessionId.value
+  const interviewer = isInterviewer.value
   const [detail, history, snapshot, audit, cache, report, refs] = await Promise.all([
     sessionApi.get(id),
     sessionApi.listMessages(id, 1, 200),
-    agentApi.context(id).catch(() => null),
-    agentApi.turns(id),
-    agentApi.cachedContext(id).catch(() => null),
-    evaluationApi.get(id).catch(() => null),
-    ragApi.preview(id).catch(() => null),
+    interviewer ? agentApi.context(id).catch(() => null) : Promise.resolve(null),
+    interviewer ? agentApi.turns(id).catch(() => []) : Promise.resolve([]),
+    interviewer ? agentApi.cachedContext(id).catch(() => null) : Promise.resolve(null),
+    interviewer ? evaluationApi.get(id).catch(() => null) : Promise.resolve(null),
+    interviewer ? ragApi.preview(id).catch(() => null) : Promise.resolve(null),
   ])
   session.value = detail
   messages.value = history.items
@@ -360,7 +363,7 @@ onUnmounted(() => {
     </el-alert>
 
     <el-row :gutter="16" class="layout">
-      <el-col :span="16">
+      <el-col :span="isInterviewer ? 16 : 24">
         <el-card shadow="never">
           <template #header>
             <div class="header">
@@ -443,7 +446,7 @@ onUnmounted(() => {
                 {{ session?.status === 'created' ? '开始会话' : messages.length ? '继续' : '生成首个问题' }}
               </el-button>
               <el-button
-                v-if="session?.status === 'in_progress'"
+                v-if="isInterviewer && session?.status === 'in_progress'"
                 @click="finishInterview"
               >
                 完成面试
@@ -456,7 +459,7 @@ onUnmounted(() => {
         </el-card>
       </el-col>
 
-      <el-col :span="8">
+      <el-col v-if="isInterviewer" :span="8">
         <el-card shadow="never" class="side">
           <template #header><span>面试进度</span></template>
           <template v-if="context">
