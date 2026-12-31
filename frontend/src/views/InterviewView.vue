@@ -249,7 +249,9 @@ async function finishInterview() {
   if (session.value === null) return
   try {
     await sessionApi.transition(session.value.id, 'completed')
-    ElMessage.success('面试已结束')
+    ElMessage.success(
+      isInterviewer.value ? '面试已结束' : '面试已结束，可在会话列表查看评估报告',
+    )
     await loadAll()
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '结束失败')
@@ -450,6 +452,14 @@ onUnmounted(() => {
                 @click="finishInterview"
               >
                 完成面试
+              </el-button>
+              <el-button
+                v-if="!isInterviewer && session?.status === 'completed'"
+                type="primary"
+                plain
+                @click="router.push(`/report/${sessionId}`)"
+              >
+                查看评估报告
               </el-button>
               <span v-if="draftSavedAt" class="hint draft-hint">
                 草稿已自动保存 {{ formatClockTime(draftSavedAt) }}

@@ -3,17 +3,22 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 
+import CandidateReportPanel from './CandidateReportPanel.vue'
 import {
   evaluationApi,
+  type CandidateReportRead,
   type EvaluationItemRead,
   type EvaluationReportRead,
   type Recommendation,
   type ReferenceQuestionRead,
   type ReportFormat,
 } from '@/api/evaluation'
+import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
+const isInterviewer = computed(() => userStore.isInterviewer)
 const sessionId = computed(() => Number(route.params.id))
 
 const STATUS_LABELS: Record<string, string> = {
@@ -42,13 +47,20 @@ const RECOMMENDATION_TAGS: Record<Recommendation, 'success' | 'primary' | 'warni
 }
 
 const report = ref<EvaluationReportRead | null>(null)
+const candidateReport = ref<CandidateReportRead | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 
 async function load() {
   loading.value = true
   try {
-    report.value = await evaluationApi.report(sessionId.value)
+    if (isInterviewer.value) {
+      candidateReport.value = null
+      report.value = await evaluationApi.report(sessionId.value)
+    } else {
+      report.value = null
+      candidateReport.value = await evaluationApi.candidateReport(sessionId.value)
+    }
   } finally {
     loading.value = false
   }
@@ -73,14 +85,19 @@ function printReport() {
 
 async function download(format: ReportFormat) {
   try {
-    await evaluationApi.exportReport(sessionId.value, format)
+    if (isInterviewer.value) {
+      await evaluationApi.exportReport(sessionId.value, format)
+    } else {
+      await evaluationApi.exportCandidateReport(sessionId.value, format)
+    }
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '导出失败')
   }
 }
 
-onMounted(() => {
-  void load().catch((e: unknown) => {
+onMounted(async () => {
+  if (!userStore.currentUser) await userStore.loadCurrentUser()
+  await load().catch((e: unknown) => {
     ElMessage.error(e instanceof Error ? e.message : '加载评估报告失败')
   })
 })
@@ -90,14 +107,17 @@ onMounted(() => {
   <main class="page">
     <el-page-header @back="router.push('/sessions')">
       <template #content>
-        <span class="title">评估报告 · {{ report?.title ?? `会话 #${sessionId}` }}</span>
+        <span class="title">
+          {{ isInterviewer ? '评估报告' : '面试反馈报告' }} ·
+          {{ report?.title ?? candidateReport?.title ?? `会话 #${sessionId}` }}
+        </span>
       </template>
       <template #extra>
         <el-button size="small" @click="download('markdown')">导出 Markdown</el-button>
         <el-button size="small" @click="download('json')">导出 JSON</el-button>
         <el-button size="small" @click="printReport">打印</el-button>
         <el-button
-          v-if="report?.candidate_key"
+          v-if="isInterviewer && report?.candidate_key"
           size="small"
           type="primary"
           @click="
@@ -113,7 +133,7 @@ onMounted(() => {
     </el-page-header>
 
     <div v-loading="loading" class="content">
-      <template v-if="report">
+      <template v-if="isInterviewer && report">
         <el-card shadow="never">
           <div class="summary-head">
             <div>
@@ -244,6 +264,7 @@ onMounted(() => {
           {{ report.evaluation.created_at }}
         </p>
       </template>
+      <CandidateReportPanel v-else-if="candidateReport" :report="candidateReport" />
       <el-empty v-else description="暂无评估报告" :image-size="80" />
     </div>
   </main>

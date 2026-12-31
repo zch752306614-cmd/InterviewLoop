@@ -73,6 +73,58 @@ export interface EvaluationReportRead {
   reference_reranked: boolean
 }
 
+export interface CandidateEvaluationItemRead {
+  seq: number
+  dimension: string
+  score: number
+  evidence: string
+  comment: string
+}
+
+export interface CandidateEvaluationRead {
+  overall_score: number
+  summary: string
+  strengths: string[]
+  risks: string[]
+  items: CandidateEvaluationItemRead[]
+}
+
+export interface CandidateReportRoundRead {
+  round_no: number
+  question: string
+  answer: string
+  answer_assessment: string
+}
+
+/** 候选人端裁剪视图：不含推荐等级、决策依据、模型元数据与参考题命中。 */
+export interface CandidateReportRead {
+  session_id: number
+  title: string
+  status: string
+  created_at: string
+  ended_at: string | null
+  position_name: string
+  category_l1: string
+  category_l2: string
+  capability_domain: string[]
+  resume_title: string
+  evaluation: CandidateEvaluationRead
+  rounds: CandidateReportRoundRead[]
+}
+
+async function downloadReport(sessionId: number, format: ReportFormat, prefix: string) {
+  const res = await request.get<Blob>(`/v1/interview-sessions/${sessionId}/evaluation/export`, {
+    params: { format },
+    responseType: 'blob',
+  })
+  const url = URL.createObjectURL(res.data)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${prefix}-${sessionId}.${format === 'json' ? 'json' : 'md'}`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export const evaluationApi = {
   get: (sessionId: number) =>
     request
@@ -86,16 +138,12 @@ export const evaluationApi = {
     request
       .get<EvaluationReportRead>(`/v1/interview-sessions/${sessionId}/evaluation/report`)
       .then((res) => res.data),
-  exportReport: async (sessionId: number, format: ReportFormat) => {
-    const res = await request.get<Blob>(
-      `/v1/interview-sessions/${sessionId}/evaluation/export`,
-      { params: { format }, responseType: 'blob' },
-    )
-    const url = URL.createObjectURL(res.data)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `interview-report-${sessionId}.${format === 'json' ? 'json' : 'md'}`
-    link.click()
-    URL.revokeObjectURL(url)
-  },
+  candidateReport: (sessionId: number) =>
+    request
+      .get<CandidateReportRead>(`/v1/interview-sessions/${sessionId}/evaluation/report`)
+      .then((res) => res.data),
+  exportReport: (sessionId: number, format: ReportFormat) =>
+    downloadReport(sessionId, format, 'interview-report'),
+  exportCandidateReport: (sessionId: number, format: ReportFormat) =>
+    downloadReport(sessionId, format, 'interview-feedback'),
 }

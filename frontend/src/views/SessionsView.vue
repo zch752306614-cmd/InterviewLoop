@@ -197,7 +197,7 @@ onMounted(async () => {
 
 <template>
   <main class="page">
-    <el-card shadow="never">
+    <el-card v-if="userStore.currentUser" shadow="never">
       <template #header>
         <div class="header">
           <span>面试会话</span>
@@ -241,14 +241,6 @@ onMounted(async () => {
               <el-button link type="primary" @click="openPlan(row as SessionRead)">计划</el-button>
               <el-button link @click="openMessages(row as SessionRead)">对话</el-button>
               <el-button
-                v-if="row.status === 'completed'"
-                link
-                type="warning"
-                @click="router.push(`/report/${(row as SessionRead).id}`)"
-              >
-                报告
-              </el-button>
-              <el-button
                 v-if="row.candidate_key"
                 link
                 type="info"
@@ -259,6 +251,14 @@ onMounted(async () => {
                 对比
               </el-button>
             </template>
+            <el-button
+              v-if="row.status === 'completed'"
+              link
+              type="warning"
+              @click="router.push(`/report/${(row as SessionRead).id}`)"
+            >
+              {{ isInterviewer ? '报告' : '查看报告' }}
+            </el-button>
           </template>
         </el-table-column>
       </el-table>

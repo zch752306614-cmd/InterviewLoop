@@ -39,7 +39,7 @@ const router = createRouter({
       path: '/report/:id',
       name: 'report',
       component: () => import('../views/ReportView.vue'),
-      meta: { requiresAuth: true, requiresInterviewer: true },
+      meta: { requiresAuth: true },
     },
     {
       path: '/comparison',
