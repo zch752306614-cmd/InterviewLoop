@@ -45,3 +45,49 @@ class EvaluationReportRead(BaseModel):
     reference_questions: list[ReferenceQuestionRead]
     reference_degraded: bool
     reference_reranked: bool
+
+
+class CandidateEvaluationItemRead(BaseModel):
+    """Candidate-facing dimension score without interviewer-only metadata."""
+
+    seq: int
+    dimension: str
+    score: int
+    evidence: str
+    comment: str
+
+
+class CandidateEvaluationRead(BaseModel):
+    """Candidate-facing evaluation: feedback only, no hiring decision or model metadata."""
+
+    overall_score: float
+    summary: str
+    strengths: list[str]
+    risks: list[str]
+    items: list[CandidateEvaluationItemRead]
+
+
+class CandidateReportRoundRead(BaseModel):
+    """Candidate-facing transcript round with optional answer feedback."""
+
+    round_no: int
+    question: str = ""
+    answer: str = ""
+    answer_assessment: str = ""
+
+
+class CandidateReportRead(BaseModel):
+    """Candidate-facing report: no recommendation, decision audit, references or provider logs."""
+
+    session_id: int
+    title: str
+    status: str
+    created_at: datetime
+    ended_at: datetime | None
+    position_name: str
+    category_l1: str
+    category_l2: str
+    capability_domain: list[str]
+    resume_title: str
+    evaluation: CandidateEvaluationRead
+    rounds: list[CandidateReportRoundRead]

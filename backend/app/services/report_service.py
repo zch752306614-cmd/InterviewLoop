@@ -5,11 +5,13 @@
 """
 
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.interview_evaluation import InterviewEvaluation, InterviewEvaluationItem
 from app.models.interview_message import InterviewMessage
 from app.models.interview_session import InterviewSession
 from app.models.interview_turn import InterviewTurn
@@ -17,7 +19,14 @@ from app.models.job_catalog import JobCatalog
 from app.models.resume import Resume
 from app.schemas.evaluation import evaluation_to_read
 from app.schemas.rag import ReferencePreviewRead
-from app.schemas.report import EvaluationReportRead, ReportRoundRead
+from app.schemas.report import (
+    CandidateEvaluationItemRead,
+    CandidateEvaluationRead,
+    CandidateReportRead,
+    CandidateReportRoundRead,
+    EvaluationReportRead,
+    ReportRoundRead,
+)
 from app.services.evaluation_service import InterviewEvaluationService
 from app.services.rag_service import RagPreviewService
 
@@ -142,6 +151,76 @@ def render_report_markdown(report: EvaluationReportRead) -> str:
     return "\n".join(lines)
 
 
+def render_candidate_report_markdown(report: CandidateReportRead) -> str:
+    """Render the candidate-facing feedback report without interviewer internals."""
+    evaluation = report.evaluation
+    lines = [
+        f"# 面试反馈报告 · {report.title}",
+        "",
+        f"- 面试岗位：{report.position_name}（{report.category_l1} / {report.category_l2}）",
+        f"- 能力域：{'、'.join(report.capability_domain) or '-'}",
+        f"- 简历：{report.resume_title}",
+        f"- 会话状态：{report.status}",
+        f"- 创建时间：{_datetime_text(report.created_at)}｜"
+        f"结束时间：{_datetime_text(report.ended_at)}",
+        "",
+        f"**综合评分：{evaluation.overall_score:.2f} / 5**",
+        "",
+        "## 总体评价",
+        "",
+        evaluation.summary or "（无总体评价）",
+        "",
+        "## 维度评分与评语",
+        "",
+        "| # | 维度 | 分数 | 评语 | 证据 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for item in evaluation.items:
+        lines.append(
+            f"| {item.seq} | {_cell(item.dimension)} | {item.score}/5 | "
+            f"{_cell(item.comment)} | {_cell(item.evidence)} |"
+        )
+
+    lines.extend(["", "## 优势与待提升", "", "### 优势", ""])
+    lines.extend(f"- {line}" for line in evaluation.strengths)
+    if not evaluation.strengths:
+        lines.append("- （无）")
+    lines.extend(["", "### 待提升", ""])
+    lines.extend(f"- {line}" for line in evaluation.risks)
+    if not evaluation.risks:
+        lines.append("- （无）")
+
+    lines.extend(["", "## 逐轮问答", ""])
+    for rnd in report.rounds:
+        lines.extend(
+            [
+                f"### 第 {rnd.round_no} 轮",
+                "",
+                f"- 面试官：{rnd.question or '（无）'}",
+                f"- 候选人：{rnd.answer or '（无）'}",
+            ]
+        )
+        if rnd.answer_assessment:
+            lines.append(f"- 回答反馈：{rnd.answer_assessment}")
+        lines.append("")
+    if not report.rounds:
+        lines.append("（暂无对话记录）")
+        lines.append("")
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True, slots=True)
+class _ReportContext:
+    """Shared authoritative records assembled once for both report views."""
+
+    evaluation: InterviewEvaluation
+    items: list[InterviewEvaluationItem]
+    entity: InterviewSession
+    catalog: JobCatalog | None
+    resume: Resume | None
+    rounds: list[ReportRoundRead]
+
+
 class EvaluationReportService:
     """Assemble a complete, user-owned evaluation report from authoritative tables."""
 
@@ -155,8 +234,8 @@ class EvaluationReportService:
         self._session = session
         self._reference_provider = reference_provider
 
-    async def build(self, session_id: int, user_id: int) -> EvaluationReportRead:
-        """Return the report for a generated evaluation, or 404 / 403 via ownership guard."""
+    async def _collect(self, session_id: int, user_id: int) -> _ReportContext:
+        """Load authoritative records once after the ownership guard."""
         evaluation, items = await InterviewEvaluationService(self._session).get(session_id, user_id)
         entity = await self._session.get(InterviewSession, evaluation.session_id)
         if entity is None:
@@ -164,24 +243,77 @@ class EvaluationReportService:
         catalog = await self._session.get(JobCatalog, evaluation.catalog_id)
         resume = await self._session.get(Resume, evaluation.resume_id)
         rounds = await self._collect_rounds(session_id)
+        return _ReportContext(
+            evaluation=evaluation,
+            items=items,
+            entity=entity,
+            catalog=catalog,
+            resume=resume,
+            rounds=rounds,
+        )
+
+    async def build(self, session_id: int, user_id: int) -> EvaluationReportRead:
+        """Return the interviewer report for a generated evaluation."""
+        ctx = await self._collect(session_id, user_id)
         references = await self._collect_references(session_id, user_id)
         return EvaluationReportRead(
             session_id=session_id,
-            candidate_key=entity.candidate_key,
-            title=entity.title,
-            status=entity.status,
-            created_at=evaluation.created_at,
-            ended_at=entity.ended_at,
-            position_name=catalog.name if catalog else "（岗位已失效）",
-            category_l1=catalog.category_l1 if catalog else "",
-            category_l2=catalog.category_l2 if catalog else "",
-            capability_domain=list(catalog.tech_stack) if catalog else [],
-            resume_title=resume.title if resume else f"简历 #{evaluation.resume_id}",
-            evaluation=evaluation_to_read(evaluation, items),
-            rounds=rounds,
+            candidate_key=ctx.entity.candidate_key,
+            title=ctx.entity.title,
+            status=ctx.entity.status,
+            created_at=ctx.evaluation.created_at,
+            ended_at=ctx.entity.ended_at,
+            position_name=ctx.catalog.name if ctx.catalog else "（岗位已失效）",
+            category_l1=ctx.catalog.category_l1 if ctx.catalog else "",
+            category_l2=ctx.catalog.category_l2 if ctx.catalog else "",
+            capability_domain=list(ctx.catalog.tech_stack) if ctx.catalog else [],
+            resume_title=ctx.resume.title if ctx.resume else f"简历 #{ctx.evaluation.resume_id}",
+            evaluation=evaluation_to_read(ctx.evaluation, ctx.items),
+            rounds=ctx.rounds,
             reference_questions=references.questions,
             reference_degraded=references.degraded,
             reference_reranked=references.reranked,
+        )
+
+    async def build_candidate(self, session_id: int, user_id: int) -> CandidateReportRead:
+        """Return the candidate-facing report without interviewer-only fields."""
+        ctx = await self._collect(session_id, user_id)
+        return CandidateReportRead(
+            session_id=session_id,
+            title=ctx.entity.title,
+            status=ctx.entity.status,
+            created_at=ctx.evaluation.created_at,
+            ended_at=ctx.entity.ended_at,
+            position_name=ctx.catalog.name if ctx.catalog else "（岗位已失效）",
+            category_l1=ctx.catalog.category_l1 if ctx.catalog else "",
+            category_l2=ctx.catalog.category_l2 if ctx.catalog else "",
+            capability_domain=list(ctx.catalog.tech_stack) if ctx.catalog else [],
+            resume_title=ctx.resume.title if ctx.resume else f"简历 #{ctx.evaluation.resume_id}",
+            evaluation=CandidateEvaluationRead(
+                overall_score=ctx.evaluation.overall_score,
+                summary=ctx.evaluation.summary,
+                strengths=list(ctx.evaluation.strengths),
+                risks=list(ctx.evaluation.risks),
+                items=[
+                    CandidateEvaluationItemRead(
+                        seq=item.seq,
+                        dimension=item.dimension,
+                        score=item.score,
+                        evidence=item.evidence,
+                        comment=item.comment,
+                    )
+                    for item in ctx.items
+                ],
+            ),
+            rounds=[
+                CandidateReportRoundRead(
+                    round_no=rnd.round_no,
+                    question=rnd.question,
+                    answer=rnd.answer,
+                    answer_assessment=rnd.answer_assessment,
+                )
+                for rnd in ctx.rounds
+            ],
         )
 
     async def _collect_rounds(self, session_id: int) -> list[ReportRoundRead]:

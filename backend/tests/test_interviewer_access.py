@@ -147,13 +147,12 @@ def test_candidate_sees_only_own_session_and_cannot_use_interviewer_endpoints(
         f"/api/v1/interview-sessions/{own_id}/context",
         f"/api/v1/interview-sessions/{own_id}/cached-context",
         f"/api/v1/interview-sessions/{own_id}/cached-status",
-        f"/api/v1/interview-sessions/{own_id}/evaluation",
-        f"/api/v1/interview-sessions/{own_id}/evaluation/report",
         f"/api/v1/interview-sessions/{own_id}/reference-questions",
         f"/api/v1/interview-sessions/{own_id}/plan",
     ]
     for path in interviewer_only:
         assert client.get(path).status_code == 403, path
+    assert client.post(f"/api/v1/interview-sessions/{own_id}/evaluation").status_code == 403
     assert client.get("/api/v1/candidates/any-key/comparison").status_code == 403
 
     # 候选人可开始并结束本人会话，不可暂停或取消
