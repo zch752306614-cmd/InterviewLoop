@@ -18,9 +18,11 @@ from app.models.interview_message import InterviewMessage
 from app.models.interview_session import InterviewSession
 from app.models.interview_turn import InterviewTurn
 from app.models.user import User
-from app.services import interview_agent_service
+from app.schemas.evaluation import EvaluationDraft, EvaluationItemDraft
+from app.services import evaluation_service, interview_agent_service
 from app.services.session_cache import SessionStateCache
 from tests.m6_helpers import seed_m6_context
+from tests.test_evaluation_service import stub_evaluation
 
 _CANDIDATE = User(
     id=1,
@@ -154,13 +156,19 @@ def test_candidate_sees_only_own_session_and_cannot_use_interviewer_endpoints(
         assert client.get(path).status_code == 403, path
     assert client.get("/api/v1/candidates/any-key/comparison").status_code == 403
 
-    # 候选人仅可推进 created -> in_progress，不可结束会话
-    assert (
-        client.post(
-            f"/api/v1/interview-sessions/{own_id}/transition", json={"target": "completed"}
-        ).status_code
-        == 403
+    # 候选人可开始并结束本人会话，不可暂停或取消
+    for target in ("paused", "cancelled"):
+        assert (
+            client.post(
+                f"/api/v1/interview-sessions/{own_id}/transition", json={"target": target}
+            ).status_code
+            == 403
+        )
+    response = client.post(
+        f"/api/v1/interview-sessions/{own_id}/transition", json={"target": "completed"}
     )
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
 
     set_user(_INTERVIEWER)
     assert len(client.get("/api/v1/interview-sessions").json()["items"]) == 2
@@ -173,3 +181,42 @@ def test_candidate_sees_only_own_session_and_cannot_use_interviewer_endpoints(
         ).status_code
         == 200
     )
+
+
+def test_candidate_finish_auto_generates_evaluation(
+    access_client, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """候选人结束本人面试时自动生成评估，失败也不阻塞状态流转。"""
+    client, own_id, _, _ = access_client
+    draft = EvaluationDraft(
+        summary="表现稳定",
+        recommendation="hire",
+        strengths=["回答具体"],
+        risks=["细节可补充"],
+        items=[
+            EvaluationItemDraft(dimension=f"维度{i}", score=4, evidence="有依据")
+            for i in range(1, 4)
+        ],
+    )
+    stub = stub_evaluation(draft)
+    calls: list[int] = []
+
+    async def counted(*args: object, **kwargs: object) -> object:
+        calls.append(1)
+        return await stub(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(evaluation_service, "_structured", counted)
+
+    assert (
+        client.post(
+            f"/api/v1/interview-sessions/{own_id}/messages",
+            json={"role": "candidate", "content": "我有六年后端经验"},
+        ).status_code
+        == 201
+    )
+    response = client.post(
+        f"/api/v1/interview-sessions/{own_id}/transition", json={"target": "completed"}
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "completed"
+    assert len(calls) == 1

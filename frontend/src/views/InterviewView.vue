@@ -446,7 +446,7 @@ onUnmounted(() => {
                 {{ session?.status === 'created' ? '开始会话' : messages.length ? '继续' : '生成首个问题' }}
               </el-button>
               <el-button
-                v-if="isInterviewer && session?.status === 'in_progress'"
+                v-if="session?.status === 'in_progress'"
                 @click="finishInterview"
               >
                 完成面试

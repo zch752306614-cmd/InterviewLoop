@@ -1,6 +1,9 @@
 """Interview session endpoints: lifecycle, history and cache observability."""
 
+import logging
+
 from fastapi import APIRouter, Query
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AccessContextDep, AccessibleSession, AdminUser, CurrentUser, DbSession
 from app.core.errors import ForbiddenError
@@ -12,10 +15,21 @@ from app.schemas.session import (
     SessionRead,
     TransitionRequest,
 )
+from app.services.evaluation_service import InterviewEvaluationService
 from app.services.interview_session_service import InterviewSessionService
 from app.services.session_cache import SessionStateCache
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/interview-sessions")
+
+
+async def _auto_generate_evaluation(session: AsyncSession, session_id: int, user_id: int) -> None:
+    """Best-effort evaluation right after a candidate finishes their own interview."""
+    try:
+        await InterviewEvaluationService(session).generate(session_id, user_id)
+    except Exception as exc:  # 自动生成失败不得阻塞面试结束
+        await session.rollback()
+        logger.warning("候选人结束会话后自动生成评估失败: %s: %s", type(exc).__name__, exc)
 
 
 @router.get("", response_model=Page[SessionRead], summary="分页查询我的面试会话")
@@ -66,18 +80,21 @@ async def transition_session(
     accessible: AccessibleSession,
     session: DbSession,
 ) -> SessionRead:
-    """Candidates may only start their own session; interviewers control the rest."""
-    starts_own = (
-        accessible.status == "created"
-        and payload.target == "in_progress"
-        and accessible.user_id == user.id
+    """Candidates may start and finish their own session; interviewers control the rest."""
+    owns_session = accessible.user_id == user.id
+    starts_own = accessible.status == "created" and payload.target == "in_progress" and owns_session
+    finishes_own = (
+        accessible.status == "in_progress" and payload.target == "completed" and owns_session
     )
-    if user.role != "admin" and not starts_own:
+    if user.role != "admin" and not (starts_own or finishes_own):
         raise ForbiddenError("仅面试官可推进后续会话状态")
     entity = await InterviewSessionService(session, SessionStateCache()).transition(
         session_id, accessible.user_id, payload.target
     )
-    return SessionRead.model_validate(entity)
+    result = SessionRead.model_validate(entity)
+    if finishes_own:
+        await _auto_generate_evaluation(session, session_id, accessible.user_id)
+    return result
 
 
 @router.get("/{session_id}/messages", response_model=Page[MessageRead], summary="分页查询对话历史")
